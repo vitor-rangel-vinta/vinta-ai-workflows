@@ -54,6 +54,9 @@ struct RegistryFile {
     projects: Vec<ProjectEntry>,
     #[serde(default)]
     notification_detail: NotificationDetail,
+    /// Off for every project at once. Stored as "off" so a list from before the switch reads as on.
+    #[serde(default)]
+    notifications_off: bool,
 }
 
 pub struct Registry {
@@ -85,6 +88,16 @@ impl Registry {
 
     pub fn set_notification_detail(&mut self, detail: NotificationDetail) -> Result<(), String> {
         self.data.notification_detail = detail;
+        self.save()
+    }
+
+    /// Whether the app raises native notifications, for every project.
+    pub fn notifications(&self) -> bool {
+        !self.data.notifications_off
+    }
+
+    pub fn set_notifications(&mut self, on: bool) -> Result<(), String> {
+        self.data.notifications_off = !on;
         self.save()
     }
 
@@ -221,6 +234,19 @@ mod tests {
         assert!(Registry::load(file).projects().is_empty());
         // Removing an entry deletes nothing in the folder.
         assert!(project.is_dir());
+    }
+
+    #[test]
+    fn notifications_are_on_until_turned_off_and_stay_off_after_a_reload() {
+        let dir = temp_dir("registry-notifications");
+        let file = dir.join("projects.json");
+        fs::write(&file, r#"{"projects":[],"notificationDetail":"minimal"}"#).unwrap();
+        let mut registry = Registry::load(file.clone());
+        assert!(registry.notifications());
+        registry.set_notifications(false).unwrap();
+        assert!(!Registry::load(file.clone()).notifications());
+        registry.set_notifications(true).unwrap();
+        assert!(Registry::load(file).notifications());
     }
 
     #[test]

@@ -79,12 +79,14 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Tauri, not yet signed or published) that keeps your projects in one list, starts one
   `vinta-ai-maestro ui` per open project on the Node it bundles, and shows each project's
   page, and its prototype viewer, in the app's one window, with the project list beside
-  it so you can switch projects from any page. "Waiting on you" lists everything that has stopped for a
+  it so you can switch projects from any page. The list collapses to a narrow rail that
+  still switches projects. "Waiting on you" lists everything that has stopped for a
   person across open projects, the tray shows the count, and native notifications say
-  the project, the kind and ids (or only the kind and a count, from Settings). It reads
-  your login shell's environment, so agents' CLIs and version managers work as they do
-  in a terminal, and checks each project before opening it. Closing a project or
-  quitting leaves runs going; a closed project's runs notify by themselves.
+  the project, the kind and ids (or only the kind and a count). Settings turns them on or
+  off for every project at once. It reads your login shell's environment, so agents'
+  CLIs and version managers work as they do in a terminal, and checks each project
+  before opening it. Closing a project or quitting leaves runs going; a closed
+  project's runs notify by themselves.
 
 - **Maestro's page starts at Features.** The bar has two sections, Features and
   Settings, each with an icon, and a line under the current one. Features lists every

@@ -133,11 +133,15 @@ describe('remote projects', () => {
 })
 
 describe('opening in a browser, and WSL projects', () => {
-  it('opens an open project in the browser through the app, never with a token in the window', async () => {
+  it('opens an open project in the browser from its details, never with a token in the window', async () => {
     const bridge = fakeBridge()
     const open = vi.spyOn(bridge, 'openInBrowser')
     await mount(bridge)
     await pick('storefront')
+    // The page's own header has no such button: the page already shows here.
+    expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Open in browser' }))
     await act(async () => {})
     expect(open).toHaveBeenCalledWith('p0000000000000001')
@@ -215,6 +219,17 @@ describe('one window', () => {
     expect(screen.queryByRole('tab', { name: 'Maestro' })).toBeNull()
   })
 
+  it("leaves a project's page for Settings, and Settings stays", async () => {
+    const bridge = fakeBridge()
+    await mount(bridge)
+    await pick('storefront')
+    expect(screen.getByRole('tab', { name: 'Maestro' })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Projects' })).getByText('Settings'))
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Close project' })).toBeNull()
+  })
+
   it('tells Rust where the page goes', async () => {
     const bridge = fakeBridge()
     const insets = vi.spyOn(bridge, 'setPageInsets')
@@ -249,6 +264,50 @@ describe('one window', () => {
     await act(() => bridge.closeProject('p0000000000000001'))
     expect(screen.queryByRole('tab', { name: 'Maestro' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy()
+  })
+})
+
+describe('the sidebar and notifications', () => {
+  it('collapses to a rail with the V that still switches projects, and remembers it', async () => {
+    localStorage.clear()
+    const bridge = fakeBridge()
+    const show = vi.spyOn(bridge, 'showProject')
+    await mount(bridge)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the sidebar' }))
+    await act(async () => {})
+    const rail = screen.getByRole('navigation', { name: 'Projects' })
+    expect(rail.getAttribute('data-sidebar')).toBe('collapsed')
+    expect(within(rail).queryByText('AI Maestro')).toBeNull()
+    expect(within(rail).getByRole('img', { name: 'Vinta' })).toBeTruthy()
+    fireEvent.click(within(rail).getByRole('button', { name: /^storefront/ }))
+    await act(async () => {})
+    expect(show).toHaveBeenCalledWith('p0000000000000001')
+
+    cleanup()
+    await mount(fakeBridge())
+    expect(screen.getByRole('navigation', { name: 'Projects' }).getAttribute('data-sidebar')).toBe('collapsed')
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the sidebar' }))
+    await act(async () => {})
+    expect(screen.getByRole('navigation', { name: 'Projects' }).getAttribute('data-sidebar')).toBe('open')
+    localStorage.clear()
+  })
+
+  it('turns notifications off and on for every project from Settings', async () => {
+    const bridge = fakeBridge()
+    const set = vi.spyOn(bridge, 'setNotifications')
+    await mount(bridge)
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Projects' })).getByText('Settings'))
+    await act(async () => {})
+    expect(screen.getByText('Notifications are on')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    await act(async () => {})
+    expect(set).toHaveBeenLastCalledWith(false)
+    expect(screen.getByText('Notifications are off')).toBeTruthy()
+    expect((screen.getByLabelText('What a notification says') as HTMLSelectElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Enable notifications' }))
+    await act(async () => {})
+    expect(set).toHaveBeenLastCalledWith(true)
   })
 })
 

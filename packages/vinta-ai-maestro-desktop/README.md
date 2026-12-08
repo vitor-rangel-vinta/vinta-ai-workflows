@@ -18,7 +18,7 @@ an npm package. The contract with maestro is in [maestro's SPEC](../vinta-ai-mae
 | `src-tauri/src/attention.rs` | Reads a project's `/api/attention/events` with its read-only attention token; notification text is maestro's fixed vocabulary plus ids. |
 | `src-tauri/src/env.rs` | The login shell's environment, read once, so agents' CLIs and version managers are on `PATH`. |
 | `src-tauri/src/runtime.rs` | Which Node and maestro to run: the bundled `runtime/`, an override, or (debug builds) this workspace's source. |
-| `src-tauri/src/registry.rs` | The project list: paths, names, last opened, where each project's `ui` runs (local, WSL, remote), the notification-detail choice. Nothing else. |
+| `src-tauri/src/registry.rs` | The project list: paths, names, last opened, where each project's `ui` runs (local, WSL, remote), the notification switch and detail choice. Nothing else. |
 | `src-tauri/src/wsl.rs` | WSL projects: lists the distros, reads the distro from a `\\wsl.localhost` path, copies the Linux runtime into the distro, starts and stops `ui` inside it through `wsl.exe`, every value as an argument, and reads `.wslconfig`'s idle setting for the close warning. |
 | `src-tauri/src/remote.rs` | Remote projects: accepts only a loopback address with a token, and checks that a `ui` answers there. |
 | `src-tauri/src/ui_api.rs` | The operator routes the app calls on a `ui`: a one-time link for Open in browser, the live-run count for the WSL close warning, and the running prototype viewers, so a link to one opens in the app. |
@@ -41,6 +41,13 @@ a token. It measures the main area and tells Rust, which keeps those margins
 and places the page in front on every resize. Nothing prints a token or writes
 one to disk.
 
+The sidebar collapses to a rail of one button per project, under the V of the
+wordmark, and the app remembers which way it was left. The sidebar wears the
+brand, so a project page inside the app leaves its own out (it knows it is
+inside the app from `window.__VINTA_AI_MAESTRO__`), and offers no browser
+notification opt-in; Settings turns the app's native notifications on or off
+for every project at once.
+
 The one link out of the page that stays in the app is a prototype viewer's,
 such as **Open prototype**: when the link's origin is the loopback server of a
 running `build-prototype` session, as the project's `ui` reports it, the
@@ -50,7 +57,7 @@ That webview gets no token and no app commands; the viewer's Maestro tab
 carries its own scoped token (maestro SPEC §22.4). Any other link out of the
 viewer opens in the browser.
 
-**Open in browser** never puts the token in a URL either. The app asks the
+**Open in browser**, on a project's details, never puts the token in a URL either. The app asks the
 project's `ui` for a one-time link (`/open/<ticket>`, good once and for a
 minute) and hands that to the operating system. Opening it puts the token in
 that browser tab's own `sessionStorage` (maestro SPEC §10).

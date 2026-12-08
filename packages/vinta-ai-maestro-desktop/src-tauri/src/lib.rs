@@ -142,7 +142,7 @@ fn window_insets(measured: Measured, window: (f64, f64)) -> Insets {
 impl Default for Pages {
     fn default() -> Pages {
         // The sidebar's width and the page header's height, until the `main` webview reports them.
-        Pages { front: None, insets: Insets { left: 240.0, top: 44.0, right: 0.0, bottom: 0.0 } }
+        Pages { front: None, insets: Insets { left: 240.0, top: 44.0, right: 0.0, bottom: 0.0 }}
     }
 }
 
@@ -201,6 +201,8 @@ struct AppInfo {
     runtime: Option<&'static str>,
     runtime_error: Option<String>,
     notification_detail: NotificationDetail,
+    /// Whether the app raises native notifications, for every project.
+    notifications: bool,
     /// Whether this build updates itself.
     updates: bool,
     /// Whether "Add WSL project" applies: Windows only.
@@ -253,12 +255,18 @@ fn changed(app: &AppHandle) {
 fn app_info(state: tauri::State<'_, Arc<Shared>>) -> AppInfo {
     let env = lock(&state.env).clone();
     let runtime = env.as_ref().map(|env| runtime::locate(state.resource_dir.as_deref(), env));
+    // One guard: a second `lock` in the same expression would wait on the first for ever.
+    let (notification_detail, notifications) = {
+        let registry = lock(&state.registry);
+        (registry.notification_detail(), registry.notifications())
+    };
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         env: env.as_ref().map(|env| EnvInfo { source: env.source.clone(), error: env.error.clone(), tools: env.tools() }),
         runtime: runtime.as_ref().and_then(|found| found.as_ref().ok().map(|runtime| runtime.source)),
         runtime_error: runtime.and_then(|found| found.err()),
-        notification_detail: lock(&state.registry).notification_detail(),
+        notification_detail,
+        notifications,
         updates: cfg!(feature = "updater"),
         wsl: cfg!(windows),
     }
@@ -528,6 +536,13 @@ fn set_notification_detail(state: tauri::State<'_, Arc<Shared>>, detail: Notific
     lock(&state.registry).set_notification_detail(detail)
 }
 
+/// Native notifications on or off, for every project at once. The attention streams are read
+/// either way: "Waiting on you" and the tray count do not depend on it.
+#[tauri::command]
+fn set_notifications(state: tauri::State<'_, Arc<Shared>>, on: bool) -> Result<(), String> {
+    lock(&state.registry).set_notifications(on)
+}
+
 /// `doctor --project --json`, run with the bundled runtime in the project's folder. Reads, never writes.
 #[tauri::command]
 async fn check_project(app: AppHandle, id: String) -> Result<serde_json::Value, String> {
@@ -779,7 +794,7 @@ fn watch_attention(app: AppHandle, shared: Arc<Shared>, id: String, url: String,
                 _ => None,
             }
         };
-        if let Some((items, open)) = announce {
+        if let Some((items, open)) = announce.filter(|_| lock(&shared.registry).notifications()) {
             let name = lock(&shared.registry).get(&id).map(|project| project.name.clone()).unwrap_or_default();
             let minimal = lock(&shared.registry).notification_detail() == NotificationDetail::Minimal;
             for item in items {
@@ -1207,6 +1222,7 @@ pub fn run() {
         set_page_insets,
         waiting,
         set_notification_detail,
+        set_notifications,
         check_project,
         check_update,
         install_update,
