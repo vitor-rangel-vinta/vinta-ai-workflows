@@ -426,6 +426,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Maestro's wave check runs a narrowed gate after the gates its phase
+  declares before it.** Under `gate_scope: scoped`, a merged wave re-ran in
+  full only the gates its phases had run narrowed, usually `test` alone, in an
+  integration worktree that had never built. A test suite that loads what
+  `build` writes passed in its phase's lane, where the gates run in declared
+  order, and then failed the wave and waited for a person. The wave check now
+  also runs, in the same order, every gate a phase declares before a narrowed
+  one. A phase declaring `[typecheck, build, test]` costs a build and a
+  typecheck per wave more than before.
 - **The mobile app's wordmark is no longer drawn as a button.** On iOS and
   iPadOS 26 the Vinta AI Maestro wordmark at the top of each tab sat on a
   Liquid Glass capsule, as a button does, though it does nothing when tapped.
