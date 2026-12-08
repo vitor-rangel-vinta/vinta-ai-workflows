@@ -79,6 +79,38 @@ function double(initial: PrototypeView = baseView) {
 const mount = (api: PrototypeLabApi, client: MaestroClient) =>
   render(<ConnectedTab api={api} config={config} client={client} />)
 
+/** The tab inside a scrolling panel, as prototype-lab mounts it, 1000px of content in 300. */
+function mountInPanel(client: MaestroClient) {
+  const panel = document.createElement('div')
+  panel.style.overflowY = 'auto'
+  Object.defineProperty(panel, 'scrollHeight', { configurable: true, get: () => 1000 })
+  Object.defineProperty(panel, 'clientHeight', { configurable: true, get: () => 300 })
+  let top = 0
+  const moves: number[] = []
+  Object.defineProperty(panel, 'scrollTop', {
+    configurable: true,
+    get: () => top,
+    set: (value: number) => {
+      top = value
+      moves.push(value)
+    },
+  })
+  document.body.append(panel)
+  const rendered = render(<ConnectedTab api={fakeApi()} config={config} client={client} />, {
+    container: panel,
+  })
+  return {
+    ...rendered,
+    moves,
+    /** The person scrolls the panel themself. */
+    scrollTo: (value: number) => {
+      top = value
+      moves.length = 0
+      fireEvent.scroll(panel)
+    },
+  }
+}
+
 describe('the Maestro tab (§22.4)', () => {
   it('says it was opened outside maestro when the server carries no session', () => {
     const [outside] = maestroTabs({})
@@ -276,6 +308,100 @@ describe('the Maestro tab (§22.4)', () => {
     expect(container.querySelector('[data-field="composer"]')).toBeNull()
     d.push({ ...baseView, approved_at: '2026-11-30T00:00:02.000Z', status: 'done' })
     expect(container.querySelector('[data-action="approve"]')).toBeNull()
+  })
+
+  it('shows the turn that is running: what the agent said and did, and that it is at it', () => {
+    const d = double()
+    const { container } = mount(fakeApi(), d.client)
+    const working = () => container.querySelector('[data-field="working"]')
+    expect(working()).toBeNull()
+
+    const tool = (id: string, verb: string, target: string | null) =>
+      ({ type: 'tool', id, verb, target }) as const
+    d.push({
+      ...baseView,
+      status: 'working',
+      activity: [
+        { type: 'text', id: 's-1', text: 'Looking at [the list](prototype:?screen=list).' },
+        tool('s-2', 'Read', 'prototypes/order-tags/screens/10-list.tsx'),
+        tool('s-3', 'Grep', 'tag-filter'),
+        tool('s-4', 'Edit', 'prototypes/order-tags/screens/10-list.tsx'),
+        tool('s-5', 'Shell', 'npx prototype-lab build'),
+        { type: 'text', id: 's-6', text: 'Moved it **up**.' },
+      ],
+    })
+    expect(working()?.querySelector('[role="status"]')?.textContent).toBe('Working…')
+    expect(working()?.textContent).toContain('Moved it up.')
+    // A reply in progress is a reply: its links already drive the viewer.
+    expect(screen.getByText('the list').getAttribute('title')).toBe('Show it')
+    // A long run of tool calls shows its latest, and counts the rest.
+    expect(
+      [...container.querySelectorAll('[data-field="steps"] .mpl-step')].map((step) => step.textContent),
+    ).toEqual([
+      '1 earlier step',
+      'Greptag-filter',
+      'Editprototypes/order-tags/screens/10-list.tsx',
+      'Shellnpx prototype-lab build',
+    ])
+
+    // The turn ends: its steps give way to the reply the conversation keeps.
+    d.push({ ...baseView, chat: [...baseView.chat, agent('m-2', 'Moved it **up**.')] })
+    expect(working()).toBeNull()
+    expect(container.querySelectorAll('[data-from="agent"]')).toHaveLength(2)
+  })
+
+  it('says the agent is working from the moment a message is sent', async () => {
+    const d = double()
+    const { container } = mount(fakeApi(), d.client)
+    fireEvent.change(screen.getByLabelText('Message to the agent'), {
+      target: { value: 'Move the filter up' },
+    })
+    fireEvent.click(container.querySelector('[data-action="send"]') as Element)
+    // Before the stream reports the turn, and from a maestro that reports no steps.
+    await waitFor(() => expect(container.querySelector('[data-field="working"]')).not.toBeNull())
+    expect(container.querySelector('[data-field="status"]')?.textContent).toContain(
+      'The agent is working',
+    )
+    // Its turn is starting: it is not queued behind anything.
+    expect(container.querySelector('[data-field="queued"]')).toBeNull()
+    const entries = [...container.querySelectorAll('.mpl-entry')].map((entry) =>
+      entry.getAttribute('data-from'),
+    )
+    expect(entries).toEqual(['agent', 'person', 'agent'])
+  })
+
+  it('does not say working for a message that waits on a Retry', () => {
+    const d = double({ ...baseView, status: 'interrupted', queued: 1 })
+    const { container } = mount(fakeApi(), d.client)
+    expect(container.querySelector('[data-field="working"]')).toBeNull()
+  })
+
+  it('opens at the latest message and follows new ones, unless the person scrolled up', async () => {
+    const d = double()
+    const panel = mountInPanel(d.client)
+    // On load: the panel's own end, which the composer does not cover.
+    expect(panel.moves.at(-1)).toBe(1000)
+
+    panel.scrollTo(700)
+    d.push({ ...baseView, chat: [...baseView.chat, agent('m-2', 'More.')] })
+    expect(panel.moves.at(-1)).toBe(1000)
+
+    // Scrolled up to read: a reply in progress and a new message leave them there.
+    panel.scrollTo(200)
+    d.push({
+      ...baseView,
+      status: 'working',
+      activity: [{ type: 'text', id: 's-1', text: 'On it.' }],
+    })
+    d.push({ ...baseView, chat: [...baseView.chat, agent('m-3', 'Done.')] })
+    expect(panel.moves).toEqual([])
+
+    // Sending is asking to see the answer.
+    fireEvent.change(screen.getByLabelText('Message to the agent'), {
+      target: { value: 'And the empty state?' },
+    })
+    fireEvent.click(panel.container.querySelector('[data-action="send"]') as Element)
+    await waitFor(() => expect(panel.moves.at(-1)).toBe(1000))
   })
 
   it('names the package to update on a protocol mismatch', () => {

@@ -36,7 +36,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 import { parseProjectConfig, PROJECT_CONFIG_FILE, type ProjectConfig } from '../config/project-config.ts'
-import type { AgentSession, HarnessAdapter } from '../harness/adapter.ts'
+import type { AgentEvent, AgentSession, HarnessAdapter } from '../harness/adapter.ts'
 import { ClaudeCodeAdapter } from '../harness/claude-code.ts'
 import { CodexAdapter } from '../harness/codex.ts'
 import { type ModelFallbacks, spawnWithFallbacks } from '../harness/fallback.ts'
@@ -44,6 +44,7 @@ import { OpencodeAdapter } from '../harness/opencode.ts'
 import type { AgentPermission } from '../harness/permissions.ts'
 import { serializeInterviewAnswersSchema, serializeInterviewRoundSchema } from '../interview/schema.ts'
 import { ensureLayout } from '../interview/store.ts'
+import { firstLine, toolView } from '../journal/tool-view.ts'
 import { OPERATOR_ROLE } from '../journal/transcript.ts'
 import { nullLogger, type Logger } from '../log/index.ts'
 import { QUESTION_TOOLS } from '../questions/agent-questions.ts'
@@ -122,7 +123,7 @@ import {
 } from './prototype.ts'
 import { BOOTSTRAP_SKILL, bootstrapScope, bootstrapSkillFile, checkBootstrapDone } from './bootstrap.ts'
 import { PrototypeServers } from './prototype-server.ts'
-import type { ChatEntry, PrototypeMessageRequest, PrototypeView } from './prototype-wire.ts'
+import type { ChatEntry, PrototypeActivity, PrototypeMessageRequest, PrototypeView } from './prototype-wire.ts'
 import { PrototypeMessageRequestSchema } from './prototype-wire.ts'
 
 /** The role maestro's own messages to the agent are filed under in the transcript. */
@@ -262,6 +263,9 @@ function readConfig(repoDir: string): ProjectConfig | null {
   return parsed.ok ? parsed.config : null
 }
 
+/** The steps of a running turn a prototype view carries; a longer turn shows its latest. */
+const MAX_ACTIVITY = 60
+
 /** The adapter the `ui` gives a session: the one its record names, scoped as §21.1 says. */
 export function defaultAdapterFor(spec: AdapterSpec): HarnessAdapter {
   const permission = spec.permission === 'judged' ? 'auto' : spec.permission
@@ -294,6 +298,9 @@ export class AuthoringHost {
   readonly #epochs = new Map<string, number>()
   /** Sessions whose live turn Stop or Discard cut. */
   readonly #cut = new Set<string>()
+  /** A prototype session's running turn, as its viewer's tab shows it (§22.5). In memory only. */
+  readonly #activity = new Map<string, PrototypeActivity[]>()
+  #steps = 0
   readonly #servers: PrototypeServers
   #daemonUrl: string | null
 
@@ -604,6 +611,7 @@ export class AuthoringHost {
         server: server === null || slug === null ? null : { url: server.url, entry: `${server.url}/#/p/${slug}` },
         chat,
         queued: undeliveredMessages(chat, record.delivered).length,
+        activity: LIVE_STATUSES.has(record.status) ? [...(this.#activity.get(id) ?? [])] : [],
       },
     }
   }
@@ -724,7 +732,9 @@ export class AuthoringHost {
     const next = previous.then(work, work)
     this.#queues.set(id, next)
     void next.finally(() => {
-      if (this.#queues.get(id) === next) this.#queues.delete(id)
+      if (this.#queues.get(id) !== next) return
+      this.#queues.delete(id)
+      this.#activity.delete(id)
     })
   }
 
@@ -757,10 +767,13 @@ export class AuthoringHost {
     } else if (turn.kind === 'resume') {
       appendTranscript(storeRoot, id, { type: 'user_message', text: resumeBrief(record), by: { role: MAESTRO_ROLE } })
     }
+    const prototyping = record.skill === 'build-prototype'
+    // Before the status says `working`, so a view never pairs this turn with the last one's steps.
+    if (prototyping) this.#activity.set(id, [])
+    else this.#activity.delete(id)
     record = this.#save({ ...record, status: 'working', reason: null, round: null })
 
     const plansDir = this.plansDir()
-    const prototyping = record.skill === 'build-prototype'
     // §22.2: a prototype session writes in the prototypes directory, never the plans one;
     // §21.6: a bootstrap writes the project's AI tooling.
     const scopes =
@@ -1083,12 +1096,39 @@ export class AuthoringHost {
         } else if (event.type === 'tool_use') {
           lastAct = QUESTION_TOOLS.has(event.name) ? 'question' : 'other'
         }
+        this.#noteActivity(id, event)
         appendTranscript(storeRoot, id, event)
       }
     } finally {
       this.#live.delete(id)
     }
     return { refused: null, lastText, askedThroughTool: lastAct === 'question' }
+  }
+
+  /** A step of a prototype session's running turn, for its view. The status block is not part of what the agent said. */
+  #noteActivity(id: string, event: AgentEvent): void {
+    const steps = this.#activity.get(id)
+    if (steps === undefined) return
+    if (event.type === 'assistant_text') {
+      const text = replyOf(event.text)
+      if (text !== '') steps.push({ type: 'text', id: this.#stepId(), text })
+    } else if (event.type === 'tool_use') {
+      const { verb, target } = toolView(event.id, event.name, event.input)
+      steps.push({ type: 'tool', id: this.#stepId(), verb, target: target === null ? null : this.#shownTarget(target) })
+    }
+    if (steps.length > MAX_ACTIVITY) steps.splice(0, steps.length - MAX_ACTIVITY)
+  }
+
+  #stepId(): string {
+    this.#steps += 1
+    return `s-${this.#steps}`
+  }
+
+  /** A tool's target on one line, with a path inside the repo shown from its root. */
+  #shownTarget(target: string): string {
+    const root = `${this.#options.repoDir}${sep}`
+    const shown = target.startsWith(root) ? target.slice(root.length).split(sep).join('/') : target
+    return firstLine(shown)
   }
 
   /**

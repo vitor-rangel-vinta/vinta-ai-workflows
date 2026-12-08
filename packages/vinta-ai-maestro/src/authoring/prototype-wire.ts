@@ -108,6 +108,17 @@ export const ChatEntrySchema = z.strictObject({
 })
 export type ChatEntry = z.infer<typeof ChatEntrySchema>
 
+/**
+ * One step of the turn that is running (§22.5): something the agent said, or a
+ * tool it reached for, named by its verb and the one argument worth a line. A
+ * tool's input and result stay in the transcript.
+ */
+export const PrototypeActivitySchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('text'), id: z.string(), text: z.string() }),
+  z.strictObject({ type: z.literal('tool'), id: z.string(), verb: z.string(), target: z.string().nullable() }),
+])
+export type PrototypeActivity = z.infer<typeof PrototypeActivitySchema>
+
 export const PrototypeViewSchema = z.strictObject({
   session: z.string(),
   status: z.string(),
@@ -121,5 +132,7 @@ export const PrototypeViewSchema = z.strictObject({
   chat: z.array(ChatEntrySchema),
   /** The person's messages no turn has carried yet. */
   queued: z.number().int().nonnegative(),
+  /** The running turn so far, oldest first. Empty between turns; an earlier daemon sends none. */
+  activity: z.array(PrototypeActivitySchema).default([]),
 })
 export type PrototypeView = z.infer<typeof PrototypeViewSchema>
