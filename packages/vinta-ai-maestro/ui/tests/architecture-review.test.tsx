@@ -151,6 +151,9 @@ test('the plans page lists the architecture and links to its review', async () =
   const { container } = await open(double(), '#/plans')
   await waitFor(() => expect(container.querySelector(`[data-architecture-row="${ID}"]`)).not.toBe(null))
   expect(container.querySelector(`[data-architecture-row="${ID}"] a`)?.getAttribute('href')).toBe(`#/architectures/${ID}`)
+  // The table runs edge to edge in a rounded card: unclipped, the last row's
+  // hover colour squares the card's bottom corners.
+  expect(container.querySelector('[data-architectures] [data-slot="card"]')?.className).toContain('overflow-hidden')
 })
 
 test('opens on the overview: title, checks, the context diagram and the summary', async () => {

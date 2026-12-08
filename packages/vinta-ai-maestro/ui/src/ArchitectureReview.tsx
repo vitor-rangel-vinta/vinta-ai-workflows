@@ -180,7 +180,7 @@ export function ArchitecturesTable({ architectures }: { readonly architectures: 
   return (
     <section className="flex flex-col gap-2" data-architectures>
       <h2 className="text-sm font-semibold">Architectures</h2>
-      <Card className="py-0">
+      <Card className="overflow-hidden py-0">
         <Table>
           <TableHeader>
             <TableRow>
