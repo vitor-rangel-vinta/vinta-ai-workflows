@@ -882,7 +882,11 @@ export async function runStage(ctx: FlowContext): Promise<void> {
   }
   log.info(`run ${runId}`)
 
-  const waves = new Map<number, WaveRecord>()
+  // A resumed stage keeps what it saw before: a wave that ran in parallel
+  // before the harness stopped is not seen again once it has ended.
+  const waves = new Map<number, WaveRecord>(
+    (ctx.state.run?.waves ?? []).map((wave) => [wave.wave, { ...wave, phases: [...wave.phases] }]),
+  )
   let shownWave = 0
   let askingSince: number | null = null
   const deadline = Date.now() + scenario.expect.maxRunMinutes * 60_000
@@ -894,11 +898,17 @@ export async function runStage(ctx: FlowContext): Promise<void> {
       waves.set(node.wave, wave)
     }
     const running = status.nodes.filter((node) => node.status === 'running')
+    let widened = false
     for (const wave of waves.values()) {
-      wave.maxParallel = Math.max(
-        wave.maxParallel,
-        running.filter((node) => node.wave === wave.wave).length,
-      )
+      const now = running.filter((node) => node.wave === wave.wave).length
+      if (now > wave.maxParallel) {
+        wave.maxParallel = now
+        widened = true
+      }
+    }
+    if (widened && ctx.state.run !== undefined) {
+      ctx.state.run.waves = [...waves.values()].sort((x, y) => x.wave - y.wave)
+      ctx.save()
     }
     const active = Math.max(0, ...running.map((node) => node.wave))
     if (active > shownWave) {
