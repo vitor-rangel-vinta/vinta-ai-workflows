@@ -1,21 +1,23 @@
 /**
- * The app's own window: the project sidebar, "Waiting on you", a project's
- * details and the settings.
+ * The app's own webview: the project sidebar, "Waiting on you", a project's
+ * details and the settings, in the app's one window.
  *
- * A project's page opens in a window of its own instead of this window's main
- * area. That window holds the
+ * A project's maestro page and its prototype viewer show in this window too,
+ * beside the sidebar, but not in this webview: Rust places a webview of their
+ * own over the main area (`PageFrame` measures it). That webview holds the
  * project's operator token, so it is kept apart from this one, which holds no
- * token and is the only window with access to the app's commands.
+ * token and is the only webview with access to the app's commands.
  */
 import { FolderPlus, House, LoaderCircle, Network, Plus, Settings as SettingsIcon, Terminal, TriangleAlert } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { cn } from 'vinta-design-system/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from 'vinta-design-system/ui/alert'
 import { Badge } from 'vinta-design-system/ui/badge'
 import { Button } from 'vinta-design-system/ui/button'
 
 import { BrandMark } from './Brand.tsx'
-import type { AppInfo, Bridge, ProjectView, ProjectWaiting } from './bridge.ts'
+import type { AppInfo, Bridge, FrontPage, ProjectView, ProjectWaiting } from './bridge.ts'
+import { PageFrame } from './PageFrame.tsx'
 import { projectLine, STATE } from './text.ts'
 import { Home } from './views/Home.tsx'
 import { ProjectDetails } from './views/ProjectDetails.tsx'
@@ -29,15 +31,17 @@ export interface Snapshot {
   info: AppInfo | null
   projects: ProjectView[]
   waiting: ProjectWaiting[]
+  /** The page Rust shows over the main area, or null when this webview's own view shows. */
+  front: FrontPage | null
 }
 
 /** Reads everything the window shows, again on every change the Rust side announces. */
 export function useSnapshot(bridge: Bridge): Snapshot & { refresh: () => Promise<void> } {
-  const [snapshot, setSnapshot] = useState<Snapshot>({ info: null, projects: [], waiting: [] })
+  const [snapshot, setSnapshot] = useState<Snapshot>({ info: null, projects: [], waiting: [], front: null })
   const refresh = useCallback(
     () =>
-      Promise.all([bridge.appInfo(), bridge.listProjects(), bridge.waiting()]).then(([info, projects, waiting]) =>
-        setSnapshot({ info, projects, waiting }),
+      Promise.all([bridge.appInfo(), bridge.listProjects(), bridge.waiting(), bridge.frontPage()]).then(([info, projects, waiting, front]) =>
+        setSnapshot({ info, projects, waiting, front }),
       ),
     [bridge],
   )
@@ -49,9 +53,11 @@ export function useSnapshot(bridge: Bridge): Snapshot & { refresh: () => Promise
 }
 
 export function App({ bridge }: { bridge: Bridge }) {
-  const { info, projects, waiting, refresh } = useSnapshot(bridge)
-  const [view, setView] = useState<View>({ at: 'home' })
+  const { info, projects, waiting, front: frontPage, refresh } = useSnapshot(bridge)
+  const [view, setViewState] = useState<View>({ at: 'home' })
   const [error, setError] = useState<string | null>(null)
+  // A page whose project left the list has nothing to show.
+  const front = frontPage !== null && projects.some((project) => project.id === frontPage.id) ? frontPage : null
 
   const attempt = useCallback(
     async (action: () => Promise<unknown>) => {
@@ -64,6 +70,41 @@ export function App({ bridge }: { bridge: Bridge }) {
       await refresh().catch(() => {})
     },
     [refresh],
+  )
+
+  /** Goes to one of this webview's own views, hiding the page in front if one is. */
+  const setView = useCallback(
+    (next: View) => {
+      setViewState(next)
+      if (front !== null) void bridge.hidePages().catch(() => {})
+    },
+    [bridge, front],
+  )
+
+  /** A project's sidebar entry: its page when it is open, its details otherwise. */
+  const goToProject = (project: ProjectView) =>
+    project.state === 'ready' ? attempt(() => bridge.showProject(project.id)) : setView({ at: 'project', id: project.id })
+
+  // A page that goes away (its project closed or its `ui` stopped) leaves that project's details.
+  const lastFront = useRef<FrontPage | null>(null)
+  useEffect(() => {
+    if (front === null && lastFront.current !== null) setViewState({ at: 'project', id: lastFront.current.id })
+    lastFront.current = front
+  }, [front])
+
+  // A project that just opened shows its page, unless the person has moved on elsewhere meanwhile.
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const frontRef = useRef(front)
+  frontRef.current = front
+  useEffect(
+    () =>
+      bridge.onPageRequested((id) => {
+        const at = viewRef.current
+        const here = at.at === 'home' || at.at === 'add-remote' || at.at === 'add-wsl' || (at.at === 'project' && at.id === id)
+        if (here && frontRef.current === null) void bridge.showProject(id).catch(() => {})
+      }),
+    [bridge],
   )
 
   const addProject = () =>
@@ -79,8 +120,11 @@ export function App({ bridge }: { bridge: Bridge }) {
   const current = view.at === 'project' ? projects.find((project) => project.id === view.id) : undefined
   // A removed project's details have nothing to show.
   useEffect(() => {
-    if (view.at === 'project' && current === undefined && projects.length > 0) setView({ at: 'home' })
+    if (view.at === 'project' && current === undefined && projects.length > 0) setViewState({ at: 'home' })
   }, [view, current, projects.length])
+  const frontProject = front === null ? undefined : projects.find((project) => project.id === front.id)
+  /** The project the sidebar marks as current: the page's, or the details'. */
+  const selected = frontProject?.id ?? (view.at === 'project' ? view.id : null)
 
   const total = waiting.reduce((sum, project) => sum + project.items.length, 0)
 
@@ -92,7 +136,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           AI Maestro
         </div>
         <div className="px-2">
-          <SidebarButton current={view.at === 'home'} onClick={() => setView({ at: 'home' })}>
+          <SidebarButton current={front === null && view.at === 'home'} onClick={() => setView({ at: 'home' })}>
             <House className="size-4 shrink-0 text-muted-foreground" />
             <span className="flex-1 truncate text-left">Waiting on you</span>
             {total > 0 && <Badge variant="attention">{total}</Badge>}
@@ -107,11 +151,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         <ul className="mt-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
           {projects.map((project) => (
             <li key={project.id}>
-              <SidebarButton
-                current={view.at === 'project' && view.id === project.id}
-                onClick={() => setView({ at: 'project', id: project.id })}
-                className="h-12"
-              >
+              <SidebarButton current={selected === project.id} onClick={() => goToProject(project)} className="h-12">
                 <StateDot project={project} />
                 <span className="flex min-w-0 flex-1 flex-col text-left">
                   <span className={cn('truncate', project.state === 'closed' && 'text-muted-foreground')}>{project.name}</span>
@@ -139,13 +179,26 @@ export function App({ bridge }: { bridge: Bridge }) {
               Add WSL project
             </Button>
           )}
-          <SidebarButton current={view.at === 'settings'} onClick={() => setView({ at: 'settings' })}>
+          <SidebarButton current={front === null && view.at === 'settings'} onClick={() => setView({ at: 'settings' })}>
             <SettingsIcon className="size-4 shrink-0 text-muted-foreground" />
             <span className="flex-1 text-left">Settings</span>
             {info !== null && <span className="text-xs font-normal text-muted-foreground">{info.version}</span>}
           </SidebarButton>
         </div>
       </nav>
+      {front !== null && frontProject !== undefined ? (
+        <PageFrame
+          key={frontProject.id}
+          bridge={bridge}
+          project={frontProject}
+          page={front.page}
+          error={error}
+          onPage={(page) => attempt(() => (page === 'project' ? bridge.showProject(frontProject.id) : bridge.showPrototype(frontProject.id)))}
+          onClosePrototype={() => attempt(() => bridge.closePrototype(frontProject.id))}
+          onDetails={() => setView({ at: 'project', id: frontProject.id })}
+          onBrowser={() => attempt(() => bridge.openInBrowser(frontProject.id))}
+        />
+      ) : (
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         {error !== null && (
           <div className="mx-auto w-full max-w-4xl px-8 pt-6">
@@ -225,6 +278,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           <Settings info={info} bridge={bridge} onDetail={(detail) => attempt(() => bridge.setNotificationDetail(detail))} />
         )}
       </main>
+      )}
     </div>
   )
 }

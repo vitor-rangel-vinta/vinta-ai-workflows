@@ -9,20 +9,23 @@
 //! token written to that file, which only its owner can read.
 //!
 //! Requests are HTTP/1.1, one per connection, with JSON bodies:
-//! Every route that acts on a window takes its `label`: `main`, a project's
-//! `project-<id>` or `prototype-<id>`. It defaults to `main`.
+//! Every route that acts on a window takes a webview's `label`: `main`, a
+//! project's `project-<id>` or `prototype-<id>`. It defaults to `main`. The app
+//! has one window, and the pages are webviews in it over the main area, so a
+//! route that moves or reads a window acts on that one.
 //! - `POST /eval` `{"script", "label"}` runs the script as the body of an async
 //!   function in that window and answers `{"ok", "value"}`: what it returned,
-//!   or the error it threw. Project and prototype windows have no IPC, so the
+//!   or the error it threw. Project and prototype webviews have no IPC, so the
 //!   outcome waits in the page until the driver reads it.
-//! - `GET /windows` answers the app's windows: label, title, whether shown and
-//!   focused.
-//! - `GET /window?label=` answers a window's outer rectangle, its monitor's and
-//!   the primary monitor's, in physical pixels; `POST /window`
-//!   `{"label", "width", "height", "x", "y"}` moves and sizes it, in logical
-//!   pixels, brings it to the front and keeps it on top for the recording, the
-//!   only window that is.
-//! - `POST /navigate` `{"label", "url"}` loads a URL in a window, through its
+//! - `GET /windows` answers the app's webviews: label, the window's title,
+//!   whether shown (its window is, and for a page, it is the one in front) and
+//!   whether its window is focused.
+//! - `GET /window?label=` answers the window's outer rectangle, its monitor's
+//!   and the primary monitor's, in physical pixels; `POST /window`
+//!   `{"label", "width", "height", "x", "y"}` moves and sizes the window, in
+//!   logical pixels, brings it to the front and keeps it on top for the
+//!   recording, and for a page's label, shows that page over the main area.
+//! - `POST /navigate` `{"label", "url"}` loads a URL in a webview, through its
 //!   own navigation rules.
 //! - `POST /pick` `{"path"}` is the folder the next folder picker answers, or
 //!   `null` to answer as if the person cancelled.
@@ -43,7 +46,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::plugin::TauriPlugin;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State, Url, WebviewWindow, Wry};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State, Url, Webview, Window, Wry};
 
 #[cfg(not(debug_assertions))]
 compile_error!("the e2e driver is for debug builds only: build with `--debug`, or without the `e2e` feature");
@@ -208,7 +211,7 @@ fn serve(mut stream: TcpStream, app: &AppHandle, driver: &Driver) {
     let answer = match (request.method.as_str(), route) {
         ("POST", "/eval") => eval(app, driver, &request.body),
         ("GET", "/windows") => Ok(windows(app)),
-        ("GET", "/window") => window(app, &label_in(query)).and_then(|window| window_rect(&window)),
+        ("GET", "/window") => webview(app, &label_in(query)).and_then(|webview| window_rect(&webview.window())),
         ("POST", "/window") => place_window(app, &request.body),
         ("POST", "/navigate") => navigate(app, &request.body),
         ("POST", "/pick") => queue_pick(driver, &request.body),
@@ -265,8 +268,8 @@ fn label_in(query: &str) -> String {
     query.split('&').find_map(|pair| pair.strip_prefix("label=")).filter(|label| !label.is_empty()).unwrap_or(MAIN).to_string()
 }
 
-fn window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
-    app.get_webview_window(label).ok_or_else(|| format!("the app has no window `{label}`"))
+fn webview(app: &AppHandle, label: &str) -> Result<Webview, String> {
+    app.get_webview(label).ok_or_else(|| format!("the app has no webview `{label}`"))
 }
 
 /// Starts `script` so its outcome lands in the page, under `id`, for [`take`] to read.
@@ -300,7 +303,7 @@ fn outcome(answer: &str) -> Option<(bool, Value)> {
 
 fn eval(app: &AppHandle, driver: &Driver, body: &[u8]) -> Result<Value, String> {
     let request: Eval = serde_json::from_slice(body).map_err(|error| error.to_string())?;
-    let window = window(app, request.label.as_deref().unwrap_or(MAIN))?;
+    let window = webview(app, request.label.as_deref().unwrap_or(MAIN))?;
     let id = driver.next.fetch_add(1, Ordering::SeqCst);
     window.eval(wrap(id, &request.script)).map_err(|error| error.to_string())?;
     let deadline = Instant::now() + request.timeout_ms.map_or(DEFAULT_EVAL_TIMEOUT, Duration::from_millis);
@@ -323,14 +326,17 @@ fn eval(app: &AppHandle, driver: &Driver, body: &[u8]) -> Result<Value, String> 
 }
 
 fn windows(app: &AppHandle) -> Value {
+    let front = crate::front_label(app);
     let mut listed: Vec<Value> = app
-        .webview_windows()
+        .webviews()
         .into_iter()
-        .map(|(label, window)| {
+        .map(|(label, webview)| {
+            let window = webview.window();
+            let shown = label == MAIN || front.as_deref() == Some(label.as_str());
             json!({
                 "label": label,
                 "title": window.title().unwrap_or_default(),
-                "visible": window.is_visible().unwrap_or(false),
+                "visible": shown && window.is_visible().unwrap_or(false),
                 "focused": window.is_focused().unwrap_or(false),
             })
         })
@@ -349,11 +355,11 @@ struct Navigation {
 fn navigate(app: &AppHandle, body: &[u8]) -> Result<Value, String> {
     let navigation: Navigation = serde_json::from_slice(body).map_err(|error| format!("expected {{\"label\", \"url\"}}: {error}"))?;
     let url = Url::parse(&navigation.url).map_err(|error| error.to_string())?;
-    window(app, &navigation.label)?.navigate(url).map_err(|error| error.to_string())?;
+    webview(app, &navigation.label)?.navigate(url).map_err(|error| error.to_string())?;
     Ok(json!({ "ok": true }))
 }
 
-fn window_rect(window: &WebviewWindow) -> Result<Value, String> {
+fn window_rect(window: &Window) -> Result<Value, String> {
     let text = |error: tauri::Error| error.to_string();
     let position = window.outer_position().map_err(text)?;
     let size = window.outer_size().map_err(text)?;
@@ -389,20 +395,23 @@ struct Placement {
 
 fn place_window(app: &AppHandle, body: &[u8]) -> Result<Value, String> {
     let placement: Placement = serde_json::from_slice(body).map_err(|error| error.to_string())?;
-    let window = window(app, placement.label.as_deref().unwrap_or(MAIN))?;
+    let label = placement.label.as_deref().unwrap_or(MAIN);
+    let window = webview(app, label)?.window();
     let text = |error: tauri::Error| error.to_string();
     window.show().map_err(text)?;
     window.set_size(LogicalSize::new(placement.width, placement.height)).map_err(text)?;
     window.set_position(LogicalPosition::new(placement.x, placement.y)).map_err(text)?;
     // Nothing may cover the window while the screen is recorded, and only the
     // window the run is on stays above the rest.
-    for (label, other) in app.webview_windows() {
-        if label != window.label() {
+    for (other_label, other) in app.windows() {
+        if other_label != window.label() {
             other.set_always_on_top(false).map_err(text)?;
         }
     }
     window.set_always_on_top(true).map_err(text)?;
     window.set_focus().map_err(text)?;
+    // The run acts in the webview it named, so that one is what the main area shows.
+    crate::show_page(app, (label != MAIN).then(|| label.to_string()));
     window_rect(&window)
 }
 

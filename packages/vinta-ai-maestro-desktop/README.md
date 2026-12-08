@@ -3,7 +3,9 @@
 Maestro Desktop: one app per computer for many projects. It supervises one
 `vinta-ai-maestro ui` per open project, lists what is waiting on you across
 them, and raises native notifications. Tauri 2; the Rust side is thin, and each
-project's page is the one its `ui` serves. Private: it ships as an app, not as
+project's page is the one its `ui` serves. Everything happens in one window:
+the project list stays on the left, and a project's page or its prototype
+viewer shows beside it, so switching projects is one click from anywhere. Private: it ships as an app, not as
 an npm package. The contract with maestro is in [maestro's SPEC](../vinta-ai-maestro/SPEC.md) §10,
 §11 and §13.5.
 
@@ -11,7 +13,7 @@ an npm package. The contract with maestro is in [maestro's SPEC](../vinta-ai-mae
 
 | Path | What it is |
 |---|---|
-| `src/` | The app's own window (React, `vinta-design-system`): Waiting on you, the project list, a project's details and check, settings. `src/bridge.ts` is everything it asks of Rust, plus a made-up stand-in for a plain browser and the tests. |
+| `src/` | The app's own webview (React, `vinta-design-system`): the project sidebar, Waiting on you, a project's details and check, settings, and the header over a project's page (`src/PageFrame.tsx`, which measures where Rust puts the page). `src/bridge.ts` is everything it asks of Rust, plus a made-up stand-in for a plain browser and the tests. |
 | `src-tauri/src/supervisor.rs` | Starts `ui --notify off --handshake-fd 1` per project, reads the handshake line from its stdout, stops it with SIGTERM. |
 | `src-tauri/src/attention.rs` | Reads a project's `/api/attention/events` with its read-only attention token; notification text is maestro's fixed vocabulary plus ids. |
 | `src-tauri/src/env.rs` | The login shell's environment, read once, so agents' CLIs and version managers are on `PATH`. |
@@ -21,24 +23,32 @@ an npm package. The contract with maestro is in [maestro's SPEC](../vinta-ai-mae
 | `src-tauri/src/remote.rs` | Remote projects: accepts only a loopback address with a token, and checks that a `ui` answers there. |
 | `src-tauri/src/ui_api.rs` | The operator routes the app calls on a `ui`: a one-time link for Open in browser, the live-run count for the WSL close warning, and the running prototype viewers, so a link to one opens in the app. |
 | `src-tauri/src/notifier_record.rs` | `~/.vinta-ai-maestro/notifier.json`: the app's pid and its open projects, so their run jobs stay quiet. |
-| `src-tauri/src/lib.rs` | State, commands, tray, project and prototype windows. |
+| `src-tauri/src/lib.rs` | State, commands, tray, and the page webviews (a project's page and its prototype viewer) placed over the main area. |
 | `scripts/stage-runtime.mjs` | Stages Node 22, maestro's build and the `vinta-ai-workflows` installer into `runtime/` for bundling. |
 
 ## Where the tokens are
 
 A `ui`'s operator and attention tokens arrive over the child's stdout pipe and
-stay in the Rust process. A project's page opens in a window of its own, which
-gets the operator token from an initialization script that runs only on that
-`ui`'s origin; a link out of the page opens in the browser, never in that
-window. The app's own window, the only one granted the app's commands, never
-holds a token. Nothing prints a token or writes one to disk.
+stay in the Rust process. The app has one window with several webviews in it
+(Tauri's multi-webview, the `unstable` cargo feature). The app's own webview,
+`main`, draws the sidebar and the main area. A project's page is a webview of
+its own, `project-<id>`, that Rust places over the main area. It gets the
+operator token from an initialization script that runs only on that `ui`'s
+origin; a link out of the page opens in the browser, never in that webview.
+The `main` webview is the only one granted the app's commands (the capability
+names the webview, not the window, which the pages share), and it never holds
+a token. It measures the main area and tells Rust, which keeps those margins
+and places the page in front on every resize. Nothing prints a token or writes
+one to disk.
 
 The one link out of the page that stays in the app is a prototype viewer's,
 such as **Open prototype**: when the link's origin is the loopback server of a
 running `build-prototype` session, as the project's `ui` reports it, the
-viewer opens in the project's prototype window. That window gets no token and
-no app commands; the viewer's Maestro tab carries its own scoped token (maestro
-SPEC §22.4). Any other link out of the viewer opens in the browser.
+viewer opens in the project's prototype webview, `prototype-<id>`, over the
+main area, and the page header switches between it and the project's page.
+That webview gets no token and no app commands; the viewer's Maestro tab
+carries its own scoped token (maestro SPEC §22.4). Any other link out of the
+viewer opens in the browser.
 
 **Open in browser** never puts the token in a URL either. The app asks the
 project's `ui` for a one-time link (`/open/<ticket>`, good once and for a
@@ -114,11 +124,12 @@ pnpm tauri build --debug --no-bundle --features e2e
 Such a build serves a driver only when `VINTA_AI_MAESTRO_DESKTOP_E2E` names a
 file. It listens on `127.0.0.1` at a free port and writes `{port, token, pid}`
 there, readable by the owner only. Every request carries the token as a bearer
-token. It can list the app's windows (the main one, `project-<id>`,
+token. It can list the app's webviews (`main`, `project-<id>`,
 `prototype-<id>`), run a script in any of them and return its result, load a
-URL in one through its own navigation rules, read and place one (the placed
-window is the only one kept on top, for the screen recording), quit the app,
-and answer the next folder picker in place of the native panel. With it on:
+URL in one through its own navigation rules, read and place the window (kept
+on top, for the screen recording; placing it by a page's label also brings
+that page to the front), quit the app, and answer the next folder picker in
+place of the native panel. With it on:
 
 - `VINTA_AI_MAESTRO_DESKTOP_DATA_DIR` moves the app's project list and settings
   out of the user's own.

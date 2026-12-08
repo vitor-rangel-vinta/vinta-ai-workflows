@@ -77,8 +77,9 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Maestro Desktop, a first build.** A new app (`packages/vinta-ai-maestro-desktop`,
   Tauri, not yet signed or published) that keeps your projects in one list, starts one
-  `vinta-ai-maestro ui` per open project on the Node it bundles, and opens each project's
-  page in a window of its own. "Waiting on you" lists everything that has stopped for a
+  `vinta-ai-maestro ui` per open project on the Node it bundles, and shows each project's
+  page, and its prototype viewer, in the app's one window, with the project list beside
+  it so you can switch projects from any page. "Waiting on you" lists everything that has stopped for a
   person across open projects, the tray shows the count, and native notifications say
   the project, the kind and ids (or only the kind and a count, from Settings). It reads
   your login shell's environment, so agents' CLIs and version managers work as they do

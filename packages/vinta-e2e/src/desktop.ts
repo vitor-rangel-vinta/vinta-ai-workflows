@@ -242,7 +242,7 @@ async function screenFrame(
   return size
 }
 
-/** The app's windows, as the driver labels them. */
+/** The app's webviews, as the driver labels them: all in its one window. */
 export const MAIN = 'main'
 export const projectWindow = (id: string): string => `project-${id}`
 export const prototypeWindow = (id: string): string => `prototype-${id}`
@@ -578,11 +578,13 @@ export class ScreenRecorder {
 }
 
 /**
- * The desktop run's surface: Maestro Desktop's windows, recorded from the
- * screen. The run is on one window at a time (the main window, the project's,
- * or its prototype viewer's), and every window it moves to is placed where the
- * recording crops, on top, so the video never shows anything else. Cards and
- * captions are drawn in the window the run is on.
+ * The desktop run's surface: Maestro Desktop's window, recorded from the
+ * screen. The app has one window whose webviews the driver labels like
+ * windows: the run is on one at a time (the app's own, the project's page, or
+ * its prototype viewer), and moving to one places the window where the
+ * recording crops, on top, and brings that webview to the front, so the video
+ * never shows anything else. Cards and captions are drawn in the webview the
+ * run is on.
  */
 export class DesktopSurface implements Surface {
   readonly page: WindowPage
