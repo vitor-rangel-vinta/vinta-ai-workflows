@@ -18,8 +18,8 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without restating the run-wide list on each of them. Additive; maestro
   validates the ids like `chores`, and the coordinator may not drop one.
 
-- **Two new opt-in foundation skills for browser QA: `dev-desk-check` and
-  `qa-review`.** Every QA path in this package was Playwright-shaped:
+- **Two new foundation skills for browser QA: `dev-desk-check` (default-on for
+  projects with a frontend) and `qa-review` (opt-in).** Every QA path in this package was Playwright-shaped:
   `create-qa-use-cases` generates a human checklist that nothing executes, and
   `run_options.run_e2e` defaults off because the suite is slow. These two drive
   a real browser through the app as a user, judge what renders, and produce
@@ -77,17 +77,25 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`dev-desk-check` runs per phase by default.** `plan-feature` judges each
   phase at plan time and writes a `**Desk check**: yes — <what to walk>` /
   `no — <why>` line. A phase is marked `yes` when a user can reach its change
-  through the browser from the `local` environment, end to end. `implement-plan`
+  through the browser from the project's local environment, end to end. `implement-plan`
   runs the skill in a new **phase mode** after each marked phase's review, asks
   about it at Step 0 (question g), and has the implementer fix the Blocker and
   Major findings the phase's own diff caused. In a `vinta-ai-maestro` run,
   `plan-feature` emits an `after_review` `dev-desk-check` chore and puts it on
-  the marked nodes' `extra_chores` only. Phase mode walks only the app served
-  from the phase's own worktree. It never walks a sibling checkout's dev
-  server, and it treats `writes: confirm` as `forbidden`, because nobody is
+  the marked nodes' `extra_chores` only. That chore only reports: an
+  `after_review` chore's edits are not re-reviewed, so it fixes nothing and its
+  findings stay in the report. Phase mode walks only the app served from the
+  phase's own worktree, backend included. It never walks a sibling checkout's
+  dev server, and it treats `writes: confirm` as `forbidden`, because nobody is
   there to authorise a write. Bootstrap now recommends `dev-desk-check` by
   default for any project with a user-facing frontend. `qa-review` stays
   opt-in.
+
+- **New `skills.dev-desk-check.local_environment`** (default `local`). Names
+  the declared environment that runs on the developer's machine: the only one
+  where a start command is offered, and the one phase mode walks. Projects
+  whose local environment is called something else (`dev`, `docker`) no longer
+  lose the per-phase run. Bootstrap asks for it with the environments.
 
 - **New `run_options.dev-desk-check.per_phase`** (default `true`). Set `false`
   to keep the skill for manual runs. Plans still carry their **Desk check**

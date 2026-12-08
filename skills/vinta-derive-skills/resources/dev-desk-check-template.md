@@ -44,14 +44,24 @@ When a plan-execution run invokes this skill for one phase — `implement-plan` 
 `vinta-ai-maestro` `dev-desk-check` chore — the run is already resolved and nobody is waiting to answer Step 0.
 Everything below applies, with these differences:
 
-- **Environment: the one named `local`, served from this working tree.** No other environment is walked in
-  phase mode. When no environment is named `local`, stop with `SKIPPED — no local environment declared`.
+- **Environment: `{{QA_LOCAL_ENV}}`, served from this working tree.** It is the environment this project runs on
+  the developer's machine, and no other environment is walked in phase mode. When the environments table in Step 0
+  has no `{{QA_LOCAL_ENV}}` row, stop with `SKIPPED — no local environment declared`.
 - **Walk this tree's code, never another checkout's.** A plan's phases often run in their own worktrees, and
-  the dev server on the `local` base URL may be serving the main checkout or a sibling lane. Before opening the
+  the dev server on the `{{QA_LOCAL_ENV}}` base URL may be serving the main checkout or a sibling lane. Before opening the
   browser, check which directory the process listening on that port runs from (`lsof -a -p <pid> -d cwd` on
   macOS/Linux). When it is not this working tree, start this tree's own app with `frontend_start` on a free port
   when the command can take one, and walk that address instead. When neither works, stop with
   `BLOCKED — the local app is served from another checkout`. A pass over someone else's code is worse than none.
+- **The backend too.** When `{{QA_LOCAL_ENV}}` declares an `api_url`, run the same check on the process
+  listening on its port, and confirm the frontend you walk calls that address. A frontend from this tree talking
+  to an API served by the main checkout or a sibling lane walks someone else's backend while looking like a pass.
+  No start command for the backend is declared, so when its process does not run from this working tree, stop
+  with `BLOCKED — the local API is served from another checkout`.
+- **Starting this tree's frontend needs no approval here.** The pitfall below on starting a dev server asks the
+  operator first and forbids a second copy. In phase mode nobody is there to approve, and the second copy is the
+  point: it runs this tree's code on a free port and leaves the server on the base URL untouched. Start it only
+  with `frontend_start`, only for `{{QA_LOCAL_ENV}}`, never on an occupied port, and stop it when the walk ends.
 - **Plan source: the phase's own diff** (`git diff <phase base>...HEAD`), not the PR base. The phase's
   **Acceptance** line and its **Desk check** line are the expected outcomes, stated before the browser opens.
 - **No Step 0 questions.** Screenshots follow `run_options.dev-desk-check.screenshots`; `dry_run` is ignored.
@@ -381,9 +391,11 @@ the verdict per row either way.
   client binary is a fact about this machine, not about the service.
 - **Starting a second dev server on an occupied port.** It binds a different port, or silently loses to the
   running one, and the whole run then tests a build nobody asked about. Probe first. Starting anything is
-  **local-only and asks first**: only in an environment named `local`, only where that environment declares a
+  **local-only and asks first**: only in `{{QA_LOCAL_ENV}}`, the environment that runs on this machine, only where that environment declares a
   start command, only with the operator's approval, and never a second copy. Everywhere else — and for a
-  non-local environment that happens to declare one — propose the command and wait.
+  non-local environment that happens to declare one — propose the command and wait. The one exception is
+  [phase mode](#phase-mode--one-plan-phase-unattended), which starts this tree's frontend on a free port without
+  asking.
 - **Letting an earlier "go ahead" carry into a production write.** Approval is per environment and per scope.
   Re-confirm, naming the environment, every time the write set changes.
 - **Filing a layout bug that is really a stale screenshot.** Reproduce every visual defect on a fresh capture

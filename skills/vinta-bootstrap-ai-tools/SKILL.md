@@ -272,7 +272,8 @@ Ten skills are part of the foundation set but aren't always needed. Ask explicit
 
    **Follow-up only when `dev-desk-check` = Yes (or `qa-review` = Yes — the two share one config block).** These land under `skills.dev-desk-check.*`. Ask them once, even if both skills are enabled.
 
-   - **Environments.** For each environment the team QAs (`local`, `staging`, `production`, …): its base URL; optionally the API URL + health path; and for `local` only, the command that starts the frontend. **Leave the start command blank unless it should really be run** — no key means probe and stop, which is what you want when a dev server may already be up on that port.
+   - **Environments.** For each environment the team QAs (`local`, `staging`, `production`, …): its base URL; optionally the API URL + health path; and for the environment that runs on the developer's machine only, the command that starts the frontend. **Leave the start command blank unless it should really be run** — no key means probe and stop, which is what you want when a dev server may already be up on that port.
+   - **Local environment.** `AskUserQuestion` (header `Local env`): which declared environment runs on the developer's machine, from the working tree? Offer each declared name, the one keyed `local` first and marked Recommended, plus `None of them`. It is the only environment where a start command is offered, and the one the per-phase desk check walks from each phase's worktree. Lands in `skills.dev-desk-check.local_environment`; omit the key when the answer is `local`. On `None of them`, omit it too (valid only when no environment is keyed `local`) and say that the per-phase run will report every phase `SKIPPED`.
    - **Write policy per environment.** `AskUserQuestion` per environment: `free` (writes proceed; a ledger is kept either way), `confirm` (every write enumerated and authorised before the browser opens, in a confirmation that names the environment), `forbidden` (the run refuses and proposes instead). Recommend `confirm` for anything prod-like and `free` for local. Setup writes — feature flags, seeds, migrations — stay propose-only under every value; say so when the user picks `free` for production.
    - **Data sensitivity per environment.** `AskUserQuestion`: `none`, `client`, `phi`. Default `none`. Explain what it drives: `client` keeps screenshots in the gitignored report dir and off PRs and design tools; `phi` adds opaque-ids-only reports and removes the shareable-Artifact deliverable entirely. Ask directly for any environment carrying production records — this is the field that keeps evidence handling correct, and guessing it wrong is the expensive kind of wrong.
    - **Edge proxy per environment.** Open prose, usually empty. Name the proxy (`cloudflare`, …) when one fronts the environment; the rendered skill then emits no `curl` preflight there, because such proxies answer non-browser traffic with a 403 and reading that as downtime kills a healthy run.
@@ -589,6 +590,7 @@ skills:
     use_cases_path: QA_USE_CASES.md
     report_dir: .vinta-ai-workflows/qa
     escalation_contact: <who a reviewer asks when blocked; omit when there is no single answer>
+    local_environment: <the environment that runs from the working tree; omit when it is keyed `local`>
     environments:
       <name>:                                  # at least one required
         base_url: <where the browser opens>
@@ -602,7 +604,7 @@ skills:
       - name: <service>
         probe: <read-only, time-bounded command>
         required: <true | false>
-        start: <command; offered in `local` only, and only with approval>
+        start: <command; offered in the local_environment only, and only with approval>
     auth:
       login: manual                            # the only supported value
       accounts:

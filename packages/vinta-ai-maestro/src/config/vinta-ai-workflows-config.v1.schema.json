@@ -1292,6 +1292,12 @@
               "type": "string",
               "minLength": 1
             },
+            "local_environment": {
+              "description": "The declared environment that runs on the developer's machine, from the working tree. It is the only environment where a start command (`frontend_start`, `services[].start`) may be offered, and the only one `dev-desk-check` walks in phase mode, when a plan run desk-checks a phase from that phase's own worktree. Must name a key of `environments`. Default `local`. When no environment has this name, nothing is ever started and phase mode reports `SKIPPED`.",
+              "type": "string",
+              "minLength": 1,
+              "default": "local"
+            },
             "environments": {
               "description": "Declared QA environments, keyed by the name the team uses (`local`, `staging`, `production`, `demo`, …). At least one is required. Each entry states its own write policy and data sensitivity — the rendered skill enforces per environment, never globally.",
               "type": "object",
@@ -1318,7 +1324,7 @@
                     "default": "/health/"
                   },
                   "frontend_start": {
-                    "description": "Command that starts the frontend for this environment. **Opt-in by absence**: no key means the rendered skill probes `base_url` and stops rather than starting anything. A second dev server on an occupied port silently invalidates a whole run. In practice this is set for `local` only.",
+                    "description": "Command that starts the frontend for this environment. **Opt-in by absence**: no key means the rendered skill probes `base_url` and stops rather than starting anything. A second dev server on an occupied port silently invalidates a whole run. Only honoured on the environment `local_environment` names.",
                     "type": "string",
                     "minLength": 1
                   },
@@ -1362,7 +1368,7 @@
                     "default": true
                   },
                   "start": {
-                    "description": "Command that brings the service up. Offered **only** in an environment named `local`, and only with the operator's approval. Elsewhere the rendered skill proposes it and waits.",
+                    "description": "Command that brings the service up. Offered **only** in the environment `local_environment` names, and only with the operator's approval. Elsewhere the rendered skill proposes it and waits.",
                     "type": "string",
                     "minLength": 1
                   }

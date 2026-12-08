@@ -417,13 +417,13 @@ Doesn't fit → split: `Phase 4a — Static validation`, `Phase 4b — Resolutio
 
 The project's `dev-desk-check` skill drives a real browser through the app and reports what renders. By default it runs on **every phase this plan marks `**Desk check**: yes`**, right after that phase's review: `implement-plan` runs it, and so does a `vinta-ai-maestro` run through the chore under "The dev-desk-check chore". A browser pass costs minutes, so judge each phase now, while you know what it builds. The run executes the judgement you write and never guesses.
 
-Mark a phase `yes` when, once it merges, a user can reach what it changed **through the browser, from the project's `local` environment, end to end**. That is the same bar a happy-path e2e spec has to clear. It covers a new or changed page, modal, wizard step, table column, gated action, empty state or error state, and a shared component whose look or behaviour changed.
+Mark a phase `yes` when, once it merges, a user can reach what it changed **through the browser, from the project's local environment (`skills.dev-desk-check.local_environment` in `.vinta-ai-workflows.yaml`, `local` when unset), end to end**. That is the same bar a happy-path e2e spec has to clear. It covers a new or changed page, modal, wizard step, table column, gated action, empty state or error state, and a shared component whose look or behaviour changed.
 
 Mark it `no`, with the reason, when:
 
 - **Nothing a user sees changed:** a backend endpoint with no screen calling it yet, a migration, a bot, a management command, a type-only or internal refactor, CI or tooling.
 - **The UI is not reachable yet:** scaffolding a later phase wires up. Say which phase (`no — reachable from Phase 4b`), and mark that later phase `yes`.
-- **It is only reachable behind a flag nobody can turn on locally.** A flag the `local` environment can enable is reachable. Name the flag in the `yes` line so the run knows to check it.
+- **It is only reachable behind a flag nobody can turn on locally.** A flag the local environment can enable is reachable. Name the flag in the `yes` line so the run knows to check it.
 
 Write `yes` with what to walk, the screens and states plus what each should show, so the run has an expected result before the browser opens. One line is enough: `yes — /settings/folders: empty state, create a folder, rename it inline; the list re-sorts by name`. When `run_options.dev-desk-check.per_phase` is `false`, still write the line. It records the judgement, and a person can run the skill by hand from it. Only the run stops being automatic.
 
@@ -945,12 +945,12 @@ Emit this chore only when `.vinta-ai-workflows.yaml` has `foundation_skills.dev-
 "dev-desk-check": {
   "skill": "dev-desk-check",
   "when": "after_review",
-  "prompt": "Run the dev-desk-check skill in phase mode over this phase: the `local` environment served from this worktree, this phase's diff as the plan source, and its Acceptance and Desk check lines as the expected outcome. Never walk an app served from another checkout. When this worktree cannot serve its own app, report the desk check as blocked and change nothing. Then fix the Blocker and Major findings this phase's diff caused, walk those surfaces again, and commit the fixes. Report every other finding without fixing it. Keep the report and screenshots in the skill's report directory, which is gitignored, and end with the skill's `Desk check:` line.",
+  "prompt": "Run the dev-desk-check skill in phase mode over this phase: the project's local environment served from this worktree, this phase's diff as the plan source, and its Acceptance and Desk check lines as the expected outcome. Never walk an app served from another checkout. When this worktree cannot serve its own app, report the desk check as blocked. This chore only reports: change no code and commit nothing, whatever the findings. Keep the report and screenshots in the skill's report directory, which is gitignored, and end with the skill's `Desk check:` line.",
   "description": "A browser desk check of the screens this phase changed, on the phases the plan marked for one."
 }
 ```
 
-`"when": "after_review"` runs it once the phase's review approved, on the implementer's own session, before the gates run again on the final tree. A fix the desk check prompts is gated like any other. Leave out `on_failure`: a desk check that could not run (no browser tool, the app not served from the lane) is journalled and the phase continues, which is the right trade for a pass that depends on a running app. The worked example below leaves this chore out.
+`"when": "after_review"` runs it once the phase's review approved, on the implementer's own session, before the gates run again on the final tree. **It reports and never fixes.** An `after_review` chore's edits are re-gated but not re-reviewed, so a code fix made here would merge without a review. `implement-plan` can send desk-check fixes back through its review; a maestro run cannot, so its findings stay in the report for a person, or a follow-up phase, to act on. Leave out `on_failure`: a desk check that could not run (no browser tool, the app not served from the lane) is journalled and the phase continues, which is the right trade for a pass that depends on a running app. The worked example below leaves this chore out.
 
 ### Worked example
 
