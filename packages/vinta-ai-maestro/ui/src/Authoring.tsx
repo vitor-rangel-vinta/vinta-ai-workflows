@@ -245,7 +245,7 @@ const PROTOTYPE_SETUP: Readonly<Record<string, ReactNode>> = {
 const refusalText = (error: unknown): string =>
   error instanceof AuthoringRefused ? (REFUSALS[error.code] ?? `The daemon refused it (${error.code}).`) : 'The daemon could not be reached.'
 
-function StatusChip({ status }: { readonly status: AuthoringStatus }) {
+export function StatusChip({ status }: { readonly status: AuthoringStatus }) {
   const { tone, label } = STATUS[status]
   return (
     <span data-session-status={status}>
@@ -274,7 +274,7 @@ const reviewOf = (session: AuthoringRecord): Reviewing | null => {
   return { id, noun: 'plan', href: `#/plans/${encodeURIComponent(id)}` }
 }
 
-const titleOf = (session: AuthoringRecord): string => {
+export const titleOf = (session: AuthoringRecord): string => {
   const line = session.prompt.split('\n').find((text) => text.trim() !== '')?.trim()
   if (line === undefined) {
     if (session.skill === 'build-prototype' && session.inputs.spec !== undefined) {

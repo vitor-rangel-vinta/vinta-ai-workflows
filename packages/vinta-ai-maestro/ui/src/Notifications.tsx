@@ -22,6 +22,10 @@
  * leaves the bar, and the panel says what each state that is not "on" would
  * need, since "blocked" alone leaves the operator guessing where.
  *
+ * Inside Maestro Desktop neither the opt-in nor the reminders show: the app
+ * raises the notifications for every project it has open, and its own
+ * Settings turn them on or off for all of them at once. The inbox stays.
+ *
  * The reminder control is O7's opt-in. Off is the default and the first
  * option, because a system that nags gets trained out of attention. Its
  * options name the thing being repeated and the condition that ends it — only
@@ -54,6 +58,7 @@ import {
 } from './notifications.ts'
 import type { Tone } from './status.ts'
 import { useNow } from './time.ts'
+import { inDesktopApp } from './token.ts'
 
 /** Minutes, as an operator thinks about them. `0` is off, and is the default. */
 const INTERVALS: readonly { readonly label: string; readonly ms: number }[] = [
@@ -84,7 +89,7 @@ export function Notifications() {
 
   return (
     <div className="notifications flex items-center gap-1" data-notifications>
-      {channel === 'default' && (
+      {channel === 'default' && !inDesktopApp() && (
         <Button
           type="button"
           variant="outline"
@@ -219,22 +224,31 @@ function Inbox({ onNavigate }: { readonly onNavigate: () => void }) {
       </div>
 
       <SheetFooter className="mt-0 gap-3 border-t">
-        <BrowserStatus channel={channel} />
-        <NativeSelect
-          size="sm"
-          aria-label="Reminders while a phase waits for your answer"
-          title="A phase that stops to ask you something raises one notification. This repeats it until you answer."
-          data-field="reminder"
-          className="w-full text-[13px]"
-          value={String(reminderMs)}
-          onChange={(event) => notifier.setReminderMs(Number(event.target.value))}
-        >
-          {INTERVALS.map((interval) => (
-            <NativeSelectOption key={interval.ms} value={String(interval.ms)}>
-              {interval.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        {inDesktopApp() ? (
+          <p className="text-[13px] text-muted-foreground" data-channel="desktop">
+            Maestro Desktop raises the notifications for every project it has open. Turn them on or off in the app’s
+            Settings.
+          </p>
+        ) : (
+          <>
+            <BrowserStatus channel={channel} />
+            <NativeSelect
+              size="sm"
+              aria-label="Reminders while a phase waits for your answer"
+              title="A phase that stops to ask you something raises one notification. This repeats it until you answer."
+              data-field="reminder"
+              className="w-full text-[13px]"
+              value={String(reminderMs)}
+              onChange={(event) => notifier.setReminderMs(Number(event.target.value))}
+            >
+              {INTERVALS.map((interval) => (
+                <NativeSelectOption key={interval.ms} value={String(interval.ms)}>
+                  {interval.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </>
+        )}
       </SheetFooter>
     </>
   )

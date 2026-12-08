@@ -79,23 +79,34 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Tauri, not yet signed or published) that keeps your projects in one list, starts one
   `vinta-ai-maestro ui` per open project on the Node it bundles, and shows each project's
   page, and its prototype viewer, in the app's one window, with the project list beside
-  it so you can switch projects from any page. "Waiting on you" lists everything that has stopped for a
+  it so you can switch projects from any page. The list collapses to a narrow rail that
+  still switches projects. "Waiting on you" lists everything that has stopped for a
   person across open projects, the tray shows the count, and native notifications say
-  the project, the kind and ids (or only the kind and a count, from Settings). It reads
-  your login shell's environment, so agents' CLIs and version managers work as they do
-  in a terminal, and checks each project before opening it. Closing a project or
-  quitting leaves runs going; a closed project's runs notify by themselves.
+  the project, the kind and ids (or only the kind and a count). Settings turns them on or
+  off for every project at once. It reads your login shell's environment, so agents'
+  CLIs and version managers work as they do in a terminal, and checks each project
+  before opening it. Closing a project or quitting leaves runs going; a closed
+  project's runs notify by themselves.
+
+- **Maestro's page starts at Features.** The bar has two sections, Features and
+  Settings, each with an icon, and a line under the current one. Features lists every
+  folder under `ai-plans/`, newest first, with links to its spec and other Markdown
+  (shown on the page), its architecture and plan reviews, the plan editor, its run while
+  one is going, and the authoring sessions still working on it. **New feature** and
+  **All runs** are its actions; the runs, plans and editor lists keep their addresses.
+  The daemon log is the **Logs** tab of Settings.
 
 - **Set up a project from maestro's page.** A project with no foundation skills is
-  offered **Set up this project** on the New feature page, in maestro's `ui` and in
-  Maestro Desktop. An agent runs `vinta-bootstrap-ai-tools` as a hosted session: it
-  interviews you on the page, round by round, and writes `AGENTS.md`, the config,
-  `ai-tools/` and the vendor links. Before it starts, the page lists every path it may
-  write; anything else a turn changes is listed on the session's page. It needs the
-  bootstrap skills installed first. In Maestro Desktop the page installs them: it shows
-  what `vinta-ai-workflows install --copy` would write and writes only once you confirm.
-  A `ui` started from a terminal prints `npx vinta-ai-workflows install` instead, and
-  never runs it. The bootstrap skill gained a *Hosted by maestro* section.
+  offered **Set up this project** on the New feature page (Features' **New feature**),
+  in maestro's `ui` and in Maestro Desktop. An agent runs `vinta-bootstrap-ai-tools` as
+  a hosted session: it interviews you on the page, round by round, and writes
+  `AGENTS.md`, the config, `ai-tools/` and the vendor links. Before it starts, the page
+  lists every path it may write; anything else a turn changes is listed on the
+  session's page. It needs the bootstrap skills installed first. In Maestro Desktop the
+  page installs them: it shows what `vinta-ai-workflows install --copy` would write and
+  writes only once you confirm. A `ui` started from a terminal prints
+  `npx vinta-ai-workflows install` instead, and never runs it. The bootstrap skill
+  gained a *Hosted by maestro* section.
 
 - **The bootstrap interview runs in rounds, like the spec, architecture and plan
   interviews.** `vinta-bootstrap-ai-tools` now asks where to hold it (in the browser,

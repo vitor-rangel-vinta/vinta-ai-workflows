@@ -69,6 +69,8 @@ export interface AppInfo {
   runtime: string | null
   runtimeError: string | null
   notificationDetail: NotificationDetail
+  /** Whether the app raises native notifications, for every project. */
+  notifications: boolean
   /** Whether this build updates itself. */
   updates: boolean
   /** Whether "Add WSL project" applies (Windows). */
@@ -123,6 +125,8 @@ export interface Bridge {
   setPageInsets(insets: Insets): Promise<void>
   checkProject(id: string): Promise<ProjectReport>
   setNotificationDetail(detail: NotificationDetail): Promise<void>
+  /** Native notifications on or off, for every project at once. */
+  setNotifications(on: boolean): Promise<void>
   /** The version an update would bring, or null. */
   checkUpdate(): Promise<string | null>
   /** Installs it and restarts the app. */
@@ -173,6 +177,7 @@ export async function tauriBridge(): Promise<Bridge> {
     setPageInsets: (insets) => invoke('set_page_insets', { insets }),
     checkProject: (id) => invoke('check_project', { id }),
     setNotificationDetail: (detail) => invoke('set_notification_detail', { detail }),
+    setNotifications: (on) => invoke('set_notifications', { on }),
     checkUpdate: () => invoke('check_update'),
     installUpdate: () => invoke('install_update'),
     subscribe(onChange) {
@@ -205,6 +210,7 @@ export function fakeBridge(): Bridge {
   }
   let front: FrontPage | null = null
   let detail: NotificationDetail = 'full'
+  let notifications = true
   const projects: ProjectView[] = [
     { id: 'p0000000000000001', name: 'storefront', path: '/Users/dev/code/storefront', kind: 'local', lastOpened: 1_764_000_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 1, prototype: true },
     { id: 'p0000000000000002', name: 'billing-api', path: '/Users/dev/code/billing-api', kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false },
@@ -239,6 +245,7 @@ export function fakeBridge(): Bridge {
       runtime: 'workspace',
       runtimeError: null,
       notificationDetail: detail,
+      notifications,
       updates: false,
       wsl: true,
     }),
@@ -358,6 +365,10 @@ export function fakeBridge(): Bridge {
     },
     setNotificationDetail: async (next) => {
       detail = next
+    },
+    setNotifications: async (on) => {
+      notifications = on
+      notify()
     },
     checkUpdate: async () => {
       throw new Error('this build does not update itself')

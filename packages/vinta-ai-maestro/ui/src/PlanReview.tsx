@@ -412,8 +412,8 @@ export function PlanReviewView({
     ) : (
       <div className="flex flex-col gap-3">
         <ErrorNote>{loadError}</ErrorNote>
-        <a href="#/plans" className="text-sm text-primary hover:underline">
-          ← All plans
+        <a href="#/" className="text-sm text-primary hover:underline">
+          ← Features
         </a>
       </div>
     )
@@ -434,8 +434,8 @@ export function PlanReviewView({
 
   return (
     <div className="flex flex-col gap-5" data-plan-review={planId}>
-      <a href="#/plans" className="-mb-3 w-fit text-[13px] text-muted-foreground hover:text-foreground">
-        ← Plans
+      <a href="#/" className="-mb-3 w-fit text-[13px] text-muted-foreground hover:text-foreground">
+        ← Features
       </a>
       <PageHeader>
         <PageHeaderHeading>

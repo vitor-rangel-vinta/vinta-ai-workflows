@@ -16,7 +16,7 @@ afterEach(async () => {
 
 test('an empty run list renders', async () => {
   daemon = await startStubDaemon({ runs: [], snapshots: {} })
-  const { container } = renderApp(daemon, '#/')
+  const { container } = renderApp(daemon, '#/runs')
   await waitFor(() => expect(container.textContent).toContain('No runs yet.'))
 })
 
@@ -30,7 +30,7 @@ test('the list shows status and elapsed, and opens a run without carrying the to
     snapshots: { [RUN_ID]: snapshot({ nodes: [node('impl', 'running')] }) },
   })
   daemon = stub
-  const { container } = renderApp(stub, '#/')
+  const { container } = renderApp(stub, '#/runs')
 
   await waitFor(() => expect(container.querySelector(`tr[data-run="${RUN_ID}"]`)).not.toBe(null))
   expect(textOf(container, `tr[data-run="${RUN_ID}"] .chip`)).toBe('running')

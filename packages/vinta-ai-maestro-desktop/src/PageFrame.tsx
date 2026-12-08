@@ -7,7 +7,7 @@
  * Rust, again whenever its layout changes. Rust keeps those margins and places
  * the page on every window resize by itself.
  */
-import { ExternalLink, Info, LoaderCircle, X } from 'lucide-react'
+import { Info, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { cn } from 'vinta-design-system/lib/utils'
 import { Button } from 'vinta-design-system/ui/button'
@@ -22,7 +22,6 @@ export function PageFrame({
   onPage,
   onClosePrototype,
   onDetails,
-  onBrowser,
 }: {
   bridge: Bridge
   project: ProjectView
@@ -31,7 +30,6 @@ export function PageFrame({
   onPage: (page: FrontPage['page']) => void
   onClosePrototype: () => void
   onDetails: () => void
-  onBrowser: () => void
 }) {
   const area = useRef<HTMLDivElement>(null)
 
@@ -87,10 +85,6 @@ export function PageFrame({
         <span className="min-w-0 flex-1 truncate text-xs text-tone-error-foreground" role={error === null ? undefined : 'alert'} title={error ?? undefined}>
           {error}
         </span>
-        <Button variant="ghost" size="sm" data-action="open-in-browser" onClick={onBrowser}>
-          <ExternalLink />
-          Open in browser
-        </Button>
         <Button variant="ghost" size="sm" data-action="project-details" onClick={onDetails}>
           <Info />
           Details
