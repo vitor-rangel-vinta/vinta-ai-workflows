@@ -163,6 +163,13 @@ async function answerRoundOnPage(
       await sleep(1600)
     }
   }
+  // The page keeps a round's draft and where it was: a resumed stage can
+  // reopen on a later decision, and the answers below start from the first.
+  const prev = visible(ctx, action('prev'))
+  while ((await prev.count()) > 0 && (await prev.getAttribute('disabled')) === null) {
+    await recorder.click(prev)
+    await sleep(300)
+  }
   const answers = answerRound(round, rules.answers, rules.defaultText)
   for (const [at, answer] of answers.entries()) {
     await answerOne(ctx, answer)
