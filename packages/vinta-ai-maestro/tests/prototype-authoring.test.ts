@@ -92,7 +92,11 @@ function buildFolder(repo: string, slug = 'order-tags'): void {
 
 interface TurnPlan {
   readonly act?: (task: AgentTask) => void
+  /** Emitted before `text`, as the agent's work in the turn. */
+  readonly steps?: readonly AgentEvent[]
   readonly text?: string
+  /** Called once the host has taken everything above, before the turn ends. */
+  readonly seen?: () => void
 }
 
 function scripted(turns: readonly TurnPlan[]): { readonly adapter: HarnessAdapter; readonly tasks: AgentTask[] } {
@@ -117,7 +121,9 @@ function scripted(turns: readonly TurnPlan[]): { readonly adapter: HarnessAdapte
       async function* events(): AsyncGenerator<AgentEvent> {
         yield { type: 'session_started', sessionId: 'vendor-1' }
         plan.act?.(task)
+        yield* plan.steps ?? []
         if (plan.text !== undefined) yield { type: 'assistant_text', text: plan.text }
+        plan.seen?.()
         yield { type: 'session_ended', result: 'ok' }
       }
       const session: AgentSession = {
@@ -391,6 +397,58 @@ describe('prototype sessions (§22.1–22.5)', () => {
     expect(r.servers.stopped).toBe(1)
     expect(r.host.prototypeTokenSession(token)).toBeNull()
     expect(r.host.prototypeMessage(session.id, { text: 'late' })).toEqual({ ok: false, code: 'session_closed' })
+  })
+
+  it('shows the running turn’s steps in the view, and only while it runs (§22.5)', async () => {
+    const { repo, store } = project()
+    const screen = join(repo, 'prototypes', 'order-tags', 'screens', '10-list.tsx')
+    const during: unknown[] = []
+    const look = (): void => {
+      const view = r.host.prototypeView(id)
+      during.push(view.ok ? { status: view.value.status, chat: view.value.chat.length, activity: view.value.activity } : view.code)
+    }
+    const r = rig(repo, store, [
+      { act: () => buildFolder(repo), text: DONE },
+      {
+        steps: [
+          { type: 'thinking', text: 'Which filter do they mean?' },
+          { type: 'assistant_text', text: 'Looking at the list.' },
+          { type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: screen, old_string: 'null', new_string: '<p/>' } },
+          { type: 'tool_result', id: 't1', ok: true, summary: 'export default () => <p/>' },
+          { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npx prototype-lab build\nsecond line' } },
+        ],
+        text: 'Moved it.\n\nstatus: AWAITING_FEEDBACK',
+        seen: look,
+      },
+      { text: 'status: AWAITING_FEEDBACK', seen: look },
+    ])
+    const { id } = startPrototype(r.host)
+    await r.host.idle()
+    expect(r.host.prototypeView(id)).toMatchObject({ ok: true, value: { status: 'awaiting_feedback', activity: [] } })
+
+    r.host.prototypeMessage(id, { text: 'Move the filter up.' })
+    await r.host.idle()
+    // What the agent said and the tools it used, by verb and target: no thinking,
+    // no tool result, no status block, and a path shown from the repo's root.
+    expect(during[0]).toMatchObject({
+      status: 'working',
+      chat: 2,
+      activity: [
+        { type: 'text', text: 'Looking at the list.' },
+        { type: 'tool', verb: 'Edit', target: 'prototypes/order-tags/screens/10-list.tsx' },
+        { type: 'tool', verb: 'Shell', target: 'npx prototype-lab build' },
+        { type: 'text', text: 'Moved it.' },
+      ],
+    })
+    const ended = r.host.prototypeView(id)
+    expect(ended.ok && ended.value).toMatchObject({ status: 'awaiting_feedback', activity: [] })
+    expect(ended.ok && ended.value.chat.at(-1)).toMatchObject({ from: 'agent', text: 'Moved it.' })
+
+    // The next turn starts from nothing, and a turn that says only its status shows no step.
+    r.host.prototypeMessage(id, { text: 'Thanks.' })
+    await r.host.idle()
+    expect(during[1]).toMatchObject({ status: 'working', activity: [] })
+    expect(new Set((during[0] as { activity: { id: string }[] }).activity.map((step) => step.id)).size).toBe(4)
   })
 
   it('refuses a DONE in feedback before approval, and AWAITING_FEEDBACK before the build', async () => {

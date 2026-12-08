@@ -542,6 +542,17 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as `[**New list**](prototype:?screen=list)` showed `**New list**` with its
   asterisks. Bold, italic and code inside link text now render, and the link
   still moves the viewer.
+- **The Maestro tab shows the agent working, and stays at the latest
+  message.** After a message was sent, the only sign of the agent was a status
+  line at the top of the panel, and its answer arrived whole when the turn
+  ended. The conversation now ends in an entry for the running turn, from the
+  moment the message is sent: what the agent has said so far, the tools it
+  used (`Edit prototypes/…/10-list.tsx`), and a working mark. The panel also
+  opens at the latest message and follows new ones; it used to scroll the
+  last message underneath the message box. Scrolling up to read stops the
+  following until you scroll back down or send. The live steps need both
+  packages at this release: the prototype view gained an `activity` field,
+  and an older maestro shows the working mark alone.
 - **Start run says what it is waiting for.** While the job checks the
   environment, cuts the plan branch and provisions the lanes, the plan review
   page and the editor show that, with the seconds waited, instead of a bare

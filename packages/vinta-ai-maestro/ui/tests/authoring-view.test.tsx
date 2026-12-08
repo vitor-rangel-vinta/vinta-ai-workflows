@@ -689,6 +689,7 @@ const feedback = (overrides: Partial<PrototypeView> = {}): PrototypeView => ({
     },
   ],
   queued: 1,
+  activity: [],
   ...overrides,
 })
 

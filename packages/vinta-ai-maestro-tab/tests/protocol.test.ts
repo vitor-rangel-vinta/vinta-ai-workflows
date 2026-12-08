@@ -19,6 +19,7 @@ import {
   PACKAGE_NAME,
   PROTOCOL_HEADER,
   PROTOTYPE_PROTOCOL,
+  type PrototypeActivity,
   TAB_IMPORT,
 } from '../src/protocol.ts'
 import { mentionCandidates, stageReferences } from '../src/references.ts'
@@ -72,9 +73,26 @@ describe('the protocol matches maestro’s', () => {
         },
       ],
       queued: 0,
+      activity: [
+        { type: 'text', id: 's-1', text: 'Looking.' },
+        { type: 'tool', id: 's-2', verb: 'Edit', target: 'prototypes/order-tags/screens/10-list.tsx' },
+      ],
     })
     expect(Object.keys(served).sort()).toEqual(
-      ['approved_at', 'chat', 'prototype', 'queued', 'server', 'session', 'slug', 'status'].sort(),
+      [
+        'activity',
+        'approved_at',
+        'chat',
+        'prototype',
+        'queued',
+        'server',
+        'session',
+        'slug',
+        'status',
+      ].sort(),
     )
+    // What the tab reads of a step is what maestro serves of one.
+    const steps: readonly PrototypeActivity[] = served.activity
+    expect(steps.map((step) => step.type)).toEqual(['text', 'tool'])
   })
 })
