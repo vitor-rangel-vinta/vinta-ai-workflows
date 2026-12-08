@@ -438,6 +438,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Maestro sends a red wave gate on a clean merge to the conflict fixer.**
+  Before, only a merge with a conflict got a fixer. When two phases each passed
+  alone but failed together after a clean merge, the run stopped and asked you to
+  retry, skip or stop the wave. Now the fixer gets the same fix rounds a conflict
+  does, on the merged wave branch, told which gate failed and where its log is.
+  Each round is committed on the wave branch, and the wave gates run again. You
+  are asked only when the rounds run out or a round changes nothing, and the
+  question now says how many rounds were tried.
+
 - **Maestro's wave check runs a narrowed gate after the gates its phase
   declares before it.** Under `gate_scope: scoped`, a merged wave re-ran in
   full only the gates its phases had run narrowed, usually `test` alone, in an

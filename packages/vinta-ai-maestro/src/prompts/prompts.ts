@@ -165,6 +165,8 @@ export interface ConflictContext {
   readonly previousAttempt?: string
   /** Codegen output patterns the integrator regenerates once the fixer stops. */
   readonly generated?: readonly string[]
+  /** `into` merged every phase with no conflict and fails a gate: fix on top of it. */
+  readonly built?: true
 }
 
 /**
@@ -419,6 +421,7 @@ export function composeSpawnPrompt(request: SpawnPromptRequest): string {
  * alternative is an agent that acts on recall of files it has not read here.
  */
 export function composeConflictPrompt(context: ConflictContext): string {
+  if (context.built === true) return composeBuiltFixPrompt(context)
   const mine = context.implemented ?? []
   const red = context.redGate
   return [
@@ -470,6 +473,34 @@ export function composeConflictPrompt(context: ConflictContext): string {
     'run here: the integrator runs both phases’ gates on your resolution once',
     'you stop. This round has a time limit, and other phases are queued behind',
     'this worktree while you hold it.',
+  ].join('\n')
+}
+
+/**
+ * A built branch whose gates are red: every phase merged with no conflict, and
+ * the merged code fails. Nothing to resolve, so none of the merge's rules —
+ * markers, sides, generated outputs — apply; the fix is a commit on top.
+ */
+function composeBuiltFixPrompt(context: ConflictContext): string {
+  const mine = context.implemented ?? []
+  return [
+    `${context.into} merged ${context.nodes.join(' ')} with no conflict, and the merged code fails a gate.`,
+    ...redGateLines(context.redGate ?? {}),
+    `Phase briefs: ${context.promptRefs.join(' ')}`,
+    ...(mine.length === 0
+      ? []
+      : [
+          `You implemented ${mine.join(' ')}. This is a different worktree and a fresh session, so`,
+          'read the files here rather than recalling them, and do not privilege your own phase.',
+        ]),
+    'Each phase passed its gates alone, so the cause is usually one phase’s code or test',
+    'assuming something the other phase changed. Fix the side that is wrong for both briefs.',
+    'Stay on this branch and edit on top of it: no reset, rebase or checkout of another branch.',
+    'The integrator commits the tracked files you change once you stop; `git add` any new',
+    'file the fix needs. Anything else left in the tree stays out of the commit.',
+    'Verify only the files you touched — a typecheck or the tests that cover them, one test',
+    'command at a time. Do not run the whole suite: the integrator runs the gates again once',
+    'you stop. This round has a time limit, and other phases are queued behind this worktree.',
   ].join('\n')
 }
 
