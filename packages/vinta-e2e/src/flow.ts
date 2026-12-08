@@ -920,7 +920,7 @@ export async function runStage(ctx: FlowContext): Promise<void> {
     if (askingSince !== null && Date.now() - askingSince > ASKING_GRACE_MS) {
       const questions = asking.map((node) => {
         const q = node.question
-        const choices = q?.choices === undefined ? '' : ` [${q.choices.join(' | ')}]`
+        const choices = q?.choices == null ? '' : ` [${q.choices.join(' | ')}]`
         return `${node.nodeId} asks: ${q?.question ?? 'a question'}${choices}`
       })
       throw new Error(
