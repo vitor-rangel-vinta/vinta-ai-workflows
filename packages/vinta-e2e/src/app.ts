@@ -41,8 +41,10 @@ export async function verify(
       timeoutMs: 15 * 60_000,
     })
   const typecheck = (await step('typecheck')).code === 0
-  const tests = await step('test')
+  // Build before test: an app's tests may load its build output (a request
+  // helper importing `build/server`), and its lanes ran its gates that way.
   const build = (await step('build')).code === 0
+  const tests = await step('test')
   const counts = vitestCounts(tests.stdout + tests.stderr)
   return {
     app,
