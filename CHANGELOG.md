@@ -577,13 +577,29 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Maestro's interview page keeps the agent's chat in view and shows
   when the agent is working.** On a New feature session (spec, prototype,
-  architecture, plan and setup), the agent's chat beside the interview now
-  sticks under the top bar. At the top of the page it is shorter, so the
-  session header shows above it. As you scroll down it grows to the
-  window's height, and it shrinks again only when you scroll back up to
-  the header. Its messages scroll inside it without trapping the page's
-  scroll. The bar with Back, Next decision and Submit round now spans the
-  interview panel edge to edge. While a round is being submitted, or the
+  architecture, plan and setup), the agent's chat is a column beside the
+  interview, and it stays there while a round is open instead of moving
+  under the form. On a window at least 1024px wide (Maestro Desktop's
+  default window included) the page is the window's height and does not
+  scroll: the interview scrolls in its column and the chat in its own. A
+  round has two columns there, the list of decisions and the decision, and
+  its questions for the agent and the note for the round sit under the
+  decision. On a narrower window the chat is collapsed instead of stacked
+  under the page: an **Agent** button fixed to the bottom corner, above the
+  bar with Submit round, opens it as a panel over the right edge, and
+  closing it leaves a half-written message where it was. The button spins
+  while the agent works and shows a dot when the agent has said something
+  since you last looked. On a very narrow window the bar's status takes a
+  row of its own rather than a column a word wide.
+  The chat opens at its newest message and follows new ones, in sessions
+  longer than the 500 entries the page loads too, and sending a message
+  takes you back to the newest. The "Something else" answer is a box that
+  starts as one line and grows with what you type, up to ten lines, then
+  scrolls. The bar with Back, Next decision and Submit round now spans the
+  interview panel edge to edge, and it is the panel's rounded bottom
+  wherever it sits: a round taller than the window no longer shows square
+  under the bar's corners. The lists of plans and of architectures keep
+  their card's rounded corners too. While a round is being submitted, or the
   agent is preparing the next one, the bar shows a progress strip and a
   spinner. The browser and Maestro Desktop show the same page. The design
   system gains a `Spinner` and an indeterminate `Progress`

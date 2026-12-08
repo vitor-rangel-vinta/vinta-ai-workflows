@@ -302,69 +302,138 @@ test('lists sessions with their status', async () => {
   expect(page.container.textContent).toContain('Tag orders so ops can filter them.')
 })
 
-test('an open round gets the page’s width, and the transcript moves under it', async () => {
-  const client = double({ session: record({ status: 'awaiting_answers', round: 1 }), roundOpen: true })
-  const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
-  await waitFor(() => expect(page.container.querySelector('[data-decision="A1"]')).not.toBeNull())
-  const layout = page.container.querySelector('[data-authoring-layout]')
-  expect(layout?.getAttribute('data-authoring-layout')).toBe('stacked')
-  expect(layout?.className).not.toContain('grid-cols')
-})
-
-test('with no round open, the interview and the transcript sit side by side', async () => {
-  const client = double({ session: record({ status: 'working', round: null }) })
-  const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
-  await waitFor(() => expect(page.container.querySelector('[data-authoring-layout]')).not.toBeNull())
-  expect(page.container.querySelector('[data-authoring-layout]')?.getAttribute('data-authoring-layout')).toBe('split')
-})
-
-/** A window as wide as `xl`, where the session's columns sit side by side. jsdom has no `matchMedia`. */
-function wideWindow(): void {
+/**
+ * A window on one side of `lg`, the width the session's columns sit side by
+ * side from. jsdom has no `matchMedia`, and the page takes that for wide.
+ */
+function windowThat(is: 'wide' | 'narrow'): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(min-width: 80rem)',
+    matches: is === 'wide' && query === '(min-width: 64rem)',
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }))
 }
+const wideWindow = (): void => windowThat('wide')
+const narrowWindow = (): void => windowThat('narrow')
 
-test('side by side, the agent’s column sticks and fills what the window leaves below it, growing as the page scrolls', async () => {
+/** The sheet is a portal: it renders in the document, outside the page's container. */
+const sheet = (): HTMLElement | null => document.querySelector('[data-authoring-chat="sheet"]')
+
+test('on a wide window the agent’s conversation is a column of its own, and fills it', async () => {
   wideWindow()
   try {
     const client = double({ session: record({ status: 'working', round: null }) })
     const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
     await waitFor(() => expect(page.container.querySelector('[data-authoring-chat]')).not.toBeNull())
+    expect(page.container.querySelector('[data-authoring-layout]')?.getAttribute('data-authoring-layout')).toBe('split')
     const chat = page.container.querySelector<HTMLElement>('[data-authoring-chat]')
-    if (chat === null) throw new Error('no chat column')
-    expect(chat.getAttribute('data-authoring-chat')).toBe('sticky')
-    expect(chat.className).toContain('sticky')
-    expect(chat.className).toContain('self-start')
+    expect(chat?.getAttribute('data-authoring-chat')).toBe('side')
     // The transcript fills the column, so its rows scroll inside it with the composer seated under them.
-    expect(chat.querySelector('[data-authoring-transcript] [data-bounded]')).not.toBeNull()
-
-    // Under the session header, the column is shorter: it ends 20px above the window's bottom.
-    let top = 300
-    chat.getBoundingClientRect = () => ({ top }) as DOMRect
-    window.dispatchEvent(new Event('resize'))
-    expect(chat.style.height).toBe(`${window.innerHeight - 300 - 20}px`)
-    // Scrolled down, its top edge rises and it grows with it.
-    top = 120
-    window.dispatchEvent(new Event('scroll'))
-    expect(chat.style.height).toBe(`${window.innerHeight - 120 - 20}px`)
+    expect(chat?.querySelector('[data-authoring-transcript] [data-bounded]')).not.toBeNull()
+    // Nothing sizes the column from a script: the stylesheet makes the page the window's height.
+    expect(chat?.style.height).toBe('')
   } finally {
     vi.unstubAllGlobals()
   }
 })
 
-test('with a round open the agent’s column is back in the flow, at its own height', async () => {
+test('an open round keeps the agent beside it, and its question panel moves under the decision', async () => {
   wideWindow()
   try {
     const client = double({ session: record({ status: 'awaiting_answers', round: 1 }), roundOpen: true })
     const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
     await waitFor(() => expect(page.container.querySelector('[data-decision="A1"]')).not.toBeNull())
-    const chat = page.container.querySelector<HTMLElement>('[data-authoring-chat]')
-    expect(chat?.getAttribute('data-authoring-chat')).toBe('flow')
-    expect(chat?.style.height).toBe('')
+    expect(page.container.querySelector('[data-authoring-layout]')?.getAttribute('data-authoring-layout')).toBe('split')
+    expect(page.container.querySelector('[data-authoring-chat]')?.getAttribute('data-authoring-chat')).toBe('side')
+    // The round has two columns of its own here, not three: the agent is the third.
+    expect(page.container.querySelector('[data-decision="A1"] [data-side="below"]')).not.toBeNull()
+    // The interview is inside the column that scrolls, and the conversation is not.
+    const panels = page.container.querySelector('[data-authoring-panels]')
+    expect(panels?.querySelector('[data-authoring-interview]')).not.toBeNull()
+    expect(panels?.querySelector('[data-authoring-transcript]')).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('on a narrow window the agent’s conversation is collapsed behind a button, not stacked under the page', async () => {
+  narrowWindow()
+  try {
+    const client = double({ session: record({ status: 'awaiting_answers', round: 1 }), roundOpen: true })
+    const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
+    await waitFor(() => expect(page.container.querySelector('[data-decision="A1"]')).not.toBeNull())
+    expect(page.container.querySelector('[data-authoring-layout]')?.getAttribute('data-authoring-layout')).toBe('single')
+    // No conversation anywhere until it is asked for: not in the page, not in a sheet.
+    expect(document.querySelector('[data-authoring-transcript]')).toBeNull()
+    expect(document.querySelector('[data-field="message"]')).toBeNull()
+    const opener = page.container.querySelector<HTMLElement>('[data-action="open-agent"]')
+    expect(opener).not.toBeNull()
+    // Fixed to the window, so it is there wherever the page is scrolled to.
+    expect(opener?.className).toContain('fixed')
+    // The round keeps the two columns it has beside the agent: nothing reflows when the sheet opens.
+    expect(page.container.querySelector('[data-decision="A1"] [data-side="below"]')).not.toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('the button opens the conversation in a sheet, with the message box, and closing brings the button back', async () => {
+  narrowWindow()
+  try {
+    const client = double({ session: record({ status: 'working', round: null }) })
+    const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
+    await waitFor(() => expect(page.container.querySelector('[data-action="open-agent"]')).not.toBeNull())
+    fireEvent.click(page.container.querySelector('[data-action="open-agent"]') as HTMLElement)
+    await waitFor(() => expect(sheet()).not.toBeNull())
+    // The same conversation the column holds, filling the sheet.
+    expect(sheet()?.querySelector('[data-authoring-transcript] [data-bounded]')).not.toBeNull()
+    expect(page.container.querySelector('[data-action="open-agent"]')).toBeNull()
+
+    const box = sheet()?.querySelector('[data-field="message"]') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'Half a thought' } })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(sheet()).toBeNull())
+    expect(page.container.querySelector('[data-action="open-agent"]')).not.toBeNull()
+
+    // What was being written is still there: the draft is the page's, not the sheet's.
+    fireEvent.click(page.container.querySelector('[data-action="open-agent"]') as HTMLElement)
+    await waitFor(() => expect(sheet()).not.toBeNull())
+    const again = sheet()?.querySelector('[data-field="message"]') as HTMLTextAreaElement
+    expect(again.value).toBe('Half a thought')
+    fireEvent.submit(again.form as HTMLFormElement)
+    await waitFor(() => expect(client.sent).toEqual(['Half a thought']))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('the collapsed conversation’s button says when the agent has said more, until it is opened', async () => {
+  narrowWindow()
+  try {
+    const said = (count: number): unknown[] =>
+      Array.from({ length: count }, (_, index) => ({ type: 'tool_result', id: `t${index}`, ok: true, summary: `line ${index}` }))
+    let count = 2
+    const base = double({ session: record({ status: 'working', round: null }) })
+    const client: AuthoringClient = {
+      ...base,
+      detail: async () => ({ ...(await base.detail('spec-20261129-abcdef')), transcript: said(count) as never }),
+    }
+    const page = render(<AuthoringView authoring={client} sessionId="spec-20261129-abcdef" />)
+    const opener = (): HTMLElement | null => page.container.querySelector('[data-action="open-agent"]')
+    await waitFor(() => expect(opener()).not.toBeNull())
+    // What was said before the page opened is not news.
+    expect(opener()?.querySelector('[data-unseen]')).toBeNull()
+
+    count = 3
+    await waitFor(() => expect(opener()?.querySelector('[data-unseen]')).not.toBeNull(), { timeout: 4_000 })
+    expect(opener()?.getAttribute('aria-label')).toContain('new messages')
+
+    fireEvent.click(opener() as HTMLElement)
+    await waitFor(() => expect(sheet()).not.toBeNull())
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(opener()).not.toBeNull())
+    expect(opener()?.querySelector('[data-unseen]')).toBeNull()
   } finally {
     vi.unstubAllGlobals()
   }

@@ -55,6 +55,29 @@ test('the host of the canvas is never given a display by this document', () => {
   expect(declarationsFor('.dag')).toContain('height:')
 })
 
+test('a session page is the window’s height from the width its columns sit side by side at', () => {
+  // The view decides in a script whether the transcript fills its column, and
+  // the stylesheet decides whether that column has a height to fill. One
+  // without the other is a transcript with no box, or a box with no scroller.
+  const view = readFileSync(resolve(process.cwd(), 'ui/src/Authoring.tsx'), 'utf8')
+  const width = /SIDE_BY_SIDE = '\((min-width: [^)]+)\)'/.exec(view)?.[1]
+  expect(width).toBeDefined()
+  const rule = new RegExp(`@media \\(${width}\\)\\s*\\{[^@]*\\.app:has\\(> main > \\.authoring-session\\)\\s*\\{[^}]*height:`)
+  expect(CSS).toMatch(rule)
+  expect(view).toContain('className="authoring-session ')
+})
+
+test('the collapsed conversation’s button clears the round’s action bar by the height the bar publishes', () => {
+  // Two files agree on one custom property by name, and a class Tailwind scans
+  // cannot take it from a constant. Renamed on one side only, the button sits
+  // on the bar of a narrow window, over Submit.
+  const interview = readFileSync(resolve(process.cwd(), 'ui/src/Interview.tsx'), 'utf8')
+  const property = /ACTION_BAR_HEIGHT = '(--[a-z-]+)'/.exec(interview)?.[1]
+  expect(property).toBeDefined()
+  const view = readFileSync(resolve(process.cwd(), 'ui/src/Authoring.tsx'), 'utf8')
+  expect(view).toContain(`bottom-[calc(var(${property},0px)+1rem)]`)
+})
+
 test('the stylesheet is the design system’s, and scans it for utilities', () => {
   expect(CSS).toContain("@import 'tailwindcss'")
   expect(CSS).toContain("@import 'vinta-design-system/styles/tokens.css'")

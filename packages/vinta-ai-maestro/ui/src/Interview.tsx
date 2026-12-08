@@ -17,6 +17,11 @@
  * that the page is working while a submission is on its way or the agent is
  * preparing the next round.
  *
+ * Hosted in the `ui`'s session page (§21.2) the form shares the window with
+ * the agent's conversation, which is the third column there. So it is two
+ * columns, the rail and the decision, and the question panel sits under the
+ * decision.
+ *
  * The page holds no authoritative state. A round is the agent's file, the
  * answers are the server's, and the draft in between is kept in the browser
  * so a reload or a closed tab loses nothing before submission. The server's
@@ -33,7 +38,7 @@ import {
   MinusIcon,
   XIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   AppBrand,
   AppMain,
@@ -51,7 +56,6 @@ import { Button } from 'vinta-design-system/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from 'vinta-design-system/ui/card'
 import { Checkbox } from 'vinta-design-system/ui/checkbox'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from 'vinta-design-system/ui/empty'
-import { Input } from 'vinta-design-system/ui/input'
 import { Label } from 'vinta-design-system/ui/label'
 import { NativeSelect, NativeSelectOption } from 'vinta-design-system/ui/native-select'
 import { Progress } from 'vinta-design-system/ui/progress'
@@ -188,17 +192,10 @@ export function InterviewApp({
 export function HostedInterview({
   client,
   pollMs = DEFAULT_POLL_MS,
-  onRoundOpen,
   working = true,
 }: {
   readonly client: InterviewClient
   readonly pollMs?: number
-  /**
-   * Whether a round is waiting for answers, each time that changes. The page
-   * gives an open round its full width: three columns of its own do not fit
-   * beside the transcript.
-   */
-  readonly onRoundOpen?: (open: boolean) => void
   /**
    * Whether the session's agent is running. A submitted round with no round
    * after it shows the agent at work only while it is; the standalone page
@@ -208,12 +205,10 @@ export function HostedInterview({
 }) {
   const interview = useInterview(client, pollMs)
   const rounds = interview.state?.rounds ?? []
-  const roundOpen = (interview.state?.current ?? null) !== null
-  useEffect(() => {
-    onRoundOpen?.(roundOpen)
-  }, [onRoundOpen, roundOpen])
   return (
-    <div className="flex flex-col gap-2" data-hosted-interview>
+    // `grow`: the panel around it is as tall as its column, and the round's
+    // action bar belongs at the bottom of that.
+    <div className="flex grow flex-col gap-2" data-hosted-interview>
       {rounds.length > 1 && interview.target !== null && (
         <div className="flex justify-end px-4">
           <NativeSelect
@@ -512,7 +507,9 @@ function RoundForm({
   const [showMissing, setShowMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const paneRef = useRef<HTMLElement>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLElement>(null)
+  usePublishedHeight(barRef, ACTION_BAR_HEIGHT, hosted)
 
   useEffect(() => {
     if (!readOnly) saveDraft(key, draft)
@@ -521,8 +518,16 @@ function RoundForm({
   // Each decision starts at its top. Properties rather than `scrollTo`, which
   // jsdom does not implement.
   useEffect(() => {
-    if (paneRef.current !== null) paneRef.current.scrollTop = 0
-    document.documentElement.scrollTop = 0
+    const form = formRef.current
+    const scroller = form === null ? null : scrollerOf(form)
+    if (form === null || scroller === null) {
+      document.documentElement.scrollTop = 0
+      return
+    }
+    // Hosted, the form scrolls in a column with other panels above it: back to
+    // the form's top, and only when that has been scrolled past.
+    const above = form.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    if (above < 0) scroller.scrollTop += above
   }, [index])
 
   const current = placed[index] ?? placed[0]
@@ -607,24 +612,54 @@ function RoundForm({
   const replies = round.replies ?? []
   const generalReplies = replies.filter((reply) => reply.decision_id === undefined || !decisionIds.has(reply.decision_id))
 
+  const side = (
+    <SidePanel
+      placed={current}
+      draft={draft}
+      generalReplies={generalReplies}
+      readOnly={readOnly}
+      below={hosted}
+      onAsk={ask}
+      onUnask={unask}
+      onGeneralNote={(general_note) => {
+        if (!readOnly) setDraft((before) => ({ ...before, general_note }))
+      }}
+    />
+  )
+
   return (
     <div
-      className="@container flex min-h-[calc(100vh-3rem)] flex-col"
+      ref={formRef}
+      // On its own page the form is at least the window under the top bar;
+      // hosted, it fills the panel it is given.
+      className={cn('@container flex flex-col', hosted ? 'grow' : 'min-h-[calc(100vh-3rem)]')}
       data-round={round.round}
       data-readonly={readOnly ? '' : undefined}
     >
       {/* `grid-cols-1` is a column that may shrink: the default one is as wide as its widest
-          unbreakable line, which pushed the whole page past a phone's screen. */}
-      <div className="grid flex-1 grid-cols-1 @5xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+          unbreakable line, which pushed the whole page past a phone's screen. Hosted, the rail
+          moves beside the decision at a narrower width: there is no third column to make room for. */}
+      <div
+        className={cn(
+          'grid flex-1 grid-cols-1',
+          hosted
+            ? '@xl:grid-cols-[200px_minmax(0,1fr)] @4xl:grid-cols-[260px_minmax(0,1fr)]'
+            : '@5xl:grid-cols-[260px_minmax(0,1fr)_340px]',
+        )}
+      >
         <Rail
           placed={placed}
           draft={draft}
           index={index}
           done={done}
           missing={showMissing ? open : []}
+          hosted={hosted}
           onGo={go}
         />
-        <section ref={paneRef} className="min-w-0 px-5 py-6 @5xl:px-10" data-decision={current.decision.id}>
+        <section
+          className={cn('min-w-0 px-5 py-6', hosted ? '@4xl:px-8' : '@5xl:px-10')}
+          data-decision={current.decision.id}
+        >
           <VStack gap={5} className="mx-auto max-w-3xl">
             {readOnly && (
               <Alert data-submitted>
@@ -657,26 +692,18 @@ function RoundForm({
               readOnly={readOnly}
               onChange={(change) => update(current.decision, change)}
             />
+            {hosted && side}
           </VStack>
         </section>
-        <SidePanel
-          placed={current}
-          draft={draft}
-          generalReplies={generalReplies}
-          readOnly={readOnly}
-          onAsk={ask}
-          onUnask={unask}
-          onGeneralNote={(general_note) => {
-            if (!readOnly) setDraft((before) => ({ ...before, general_note }))
-          }}
-        />
+        {!hosted && side}
       </div>
       {/* The width of the widget, edge to edge; in a hosted panel it also
           closes the card, so it takes the card's bottom corners. */}
       <footer
+        ref={barRef}
         className={cn(
           'sticky bottom-0 z-30 border-t bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70',
-          hosted && 'rounded-b-xl',
+          hosted && HOSTED_BAR,
         )}
         data-loading={loading ? '' : undefined}
       >
@@ -695,7 +722,9 @@ function RoundForm({
           <Button type="button" variant="outline" size="sm" disabled={last} onClick={() => go(index + 1)} data-action="next">
             Next decision <ChevronRightIcon />
           </Button>
-          <div className="min-w-0 flex-1 text-sm text-muted-foreground" data-status>
+          {/* A floor, so a narrow bar gives the status a row of its own
+              rather than a column a word wide beside the buttons. */}
+          <div className="min-w-48 flex-1 text-sm text-muted-foreground" data-status>
             {failure !== null ? (
               <ErrorNote>{failure}</ErrorNote>
             ) : readOnly ? (
@@ -733,6 +762,33 @@ function RoundForm({
   )
 }
 
+/**
+ * The hosted action bar is the card's bottom edge wherever it sits.
+ *
+ * A round taller than its scroller leaves the bar stuck over the middle of
+ * the card, and corners rounded on the bar alone then show the card going on
+ * behind and below them, square. So the bar is drawn as the card's own
+ * bottom: out over the card's border on three sides, with that border, radius
+ * and shadow, and with a band of the page's colour around it that covers what
+ * is behind. The band would also cover the content above the bar, so it is
+ * clipped at the bar's top edge. At the true bottom of the card the bar lies
+ * exactly on the card's border and nothing shows.
+ */
+const HOSTED_BAR =
+  '-mx-px -mb-px rounded-b-xl border-x border-b shadow-[var(--shadow-sm),0_0_0_0.5rem_var(--background)] [clip-path:inset(0_-0.5rem_-0.5rem_-0.5rem)]'
+
+/**
+ * The element `element` scrolls in, or null when that is the page itself.
+ * jsdom lays nothing out and finds none.
+ */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
+    const overflow = getComputedStyle(parent).overflowY
+    if (overflow === 'auto' || overflow === 'scroll') return parent
+  }
+  return null
+}
+
 /** A status line for work under way: the spinner says so, the text says what. */
 function Working({ children }: { readonly children: ReactNode }) {
   return (
@@ -755,6 +811,7 @@ function Rail({
   index,
   done,
   missing: missed,
+  hosted,
   onGo,
 }: {
   readonly placed: readonly Placed[]
@@ -762,6 +819,7 @@ function Rail({
   readonly index: number
   readonly done: number
   readonly missing: readonly Placed[]
+  readonly hosted: boolean
   readonly onGo: (index: number) => void
 }) {
   const missingIds = new Set(missed.map(({ decision }) => decision.id))
@@ -774,7 +832,16 @@ function Rail({
   return (
     <nav
       aria-label="Decisions"
-      className="border-b bg-card/40 px-3 py-4 @5xl:sticky @5xl:top-12 @5xl:max-h-[calc(100vh-3rem)] @5xl:overflow-y-auto @5xl:border-r @5xl:border-b-0"
+      className={cn(
+        'border-b bg-card/40 px-3 py-4',
+        hosted
+          ? // Whatever scrolls the form decides where the rail sticks and how tall it may be: the
+            // session page's column says so (`--interview-top`, and `cqh` is that column's height),
+            // and with neither it is the window under the top bar, as on the interview's own page.
+            // The action bar's height comes off too, so the rail ends where the bar begins.
+            '@xl:sticky @xl:top-(--interview-top,3rem) @xl:max-h-[calc(100cqh-var(--interview-top,3rem)-3.5625rem)] @xl:overflow-y-auto @xl:border-r @xl:border-b-0'
+          : '@5xl:sticky @5xl:top-12 @5xl:max-h-[calc(100vh-3rem)] @5xl:overflow-y-auto @5xl:border-r @5xl:border-b-0',
+      )}
       data-rail
     >
       <VStack gap={1} className="px-2 pb-3">
@@ -1142,7 +1209,8 @@ function OtherCard({
   readonly disabled: boolean
   readonly onChange: (other: string) => void
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  useGrowToContent(inputRef, value)
   return (
     <div
       className={cn(
@@ -1172,9 +1240,13 @@ function OtherCard({
         </span>
         <span className="font-medium leading-snug">{label}</span>
       </button>
-      <Input
+      {/* One line until the answer needs more, then every line of it up to ten;
+          past ten it scrolls inside the box instead of taking the screen. */}
+      <Textarea
         ref={inputRef}
         data-field="other"
+        rows={1}
+        className="max-h-[calc(10lh+1rem+2px)] min-h-0 resize-none"
         disabled={disabled}
         placeholder={placeholder}
         value={value}
@@ -1182,6 +1254,49 @@ function OtherCard({
       />
     </div>
   )
+}
+
+/** Whether a textarea sizes itself to its text, as the design system's asks to (`field-sizing-content`). */
+const SIZES_TO_CONTENT = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')
+
+/**
+ * The same growth for a browser without `field-sizing`: the box is given its
+ * text's height each time the text changes. The stylesheet still caps it.
+ */
+/**
+ * The custom property the hosted round's action bar publishes its height
+ * under, on the document. The bar is fixed to the bottom of the window and
+ * wraps to several rows on a narrow one, and what the session page floats in
+ * that corner has to clear it without knowing how tall it came out.
+ */
+const ACTION_BAR_HEIGHT = '--interview-bar'
+
+function usePublishedHeight(ref: RefObject<HTMLElement | null>, property: string, on: boolean): void {
+  useLayoutEffect(() => {
+    const element = ref.current
+    // jsdom has no `ResizeObserver`, and lays nothing out to measure.
+    if (!on || element === null || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const publish = (): void => root.style.setProperty(property, `${element.offsetHeight}px`)
+    publish()
+    const observer = new ResizeObserver(publish)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty(property)
+    }
+  }, [ref, property, on])
+}
+
+function useGrowToContent(ref: RefObject<HTMLTextAreaElement | null>, value: string): void {
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (SIZES_TO_CONTENT || box === null) return
+    box.style.height = 'auto'
+    // Nothing to measure while it is not laid out; its own height then.
+    if (box.scrollHeight === 0) return
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
+  }, [ref, value])
 }
 
 // ---------------------------------------------------------------------------
@@ -1269,6 +1384,7 @@ function SidePanel({
   draft,
   generalReplies,
   readOnly,
+  below,
   onAsk,
   onUnask,
   onGeneralNote,
@@ -1277,6 +1393,8 @@ function SidePanel({
   readonly draft: Draft
   readonly generalReplies: readonly Reply[]
   readonly readOnly: boolean
+  /** Under the decision, in its column, rather than a column of its own beside it. */
+  readonly below: boolean
   readonly onAsk: (decisionId: string | null, body: string) => void
   readonly onUnask: (id: string) => void
   readonly onGeneralNote: (note: string) => void
@@ -1287,9 +1405,13 @@ function SidePanel({
 
   return (
     <aside
-      className="border-t px-5 py-6 @5xl:sticky @5xl:top-12 @5xl:max-h-[calc(100vh-3rem)] @5xl:overflow-y-auto @5xl:border-t-0 @5xl:border-l"
+      className={
+        below
+          ? 'border-t pt-6'
+          : 'border-t px-5 py-6 @5xl:sticky @5xl:top-12 @5xl:max-h-[calc(100vh-3rem)] @5xl:overflow-y-auto @5xl:border-t-0 @5xl:border-l'
+      }
       aria-label="Questions for the agent"
-      data-side
+      data-side={below ? 'below' : 'beside'}
     >
       <VStack gap={6}>
         <VStack gap={1}>
