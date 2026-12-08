@@ -371,8 +371,8 @@ export function ArchitectureReviewView({
     ) : (
       <div className="flex flex-col gap-3">
         <ErrorNote>{loadError}</ErrorNote>
-        <a href="#/plans" className="text-sm text-primary hover:underline">
-          ← Plans
+        <a href="#/" className="text-sm text-primary hover:underline">
+          ← Features
         </a>
       </div>
     )
@@ -388,8 +388,8 @@ export function ArchitectureReviewView({
 
   return (
     <div className="flex flex-col gap-5" data-architecture-review={architectureId}>
-      <a href="#/plans" className="-mb-3 w-fit text-[13px] text-muted-foreground hover:text-foreground">
-        ← Plans
+      <a href="#/" className="-mb-3 w-fit text-[13px] text-muted-foreground hover:text-foreground">
+        ← Features
       </a>
       <PageHeader>
         <PageHeaderHeading>
