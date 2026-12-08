@@ -302,6 +302,32 @@ function treeHashOf(path: string): string | undefined {
   }
 }
 
+/**
+ * Every gate in `lists`, once, each after every gate any one list puts before
+ * it, and otherwise in first-seen order. A union in first-seen order alone put
+ * `test` ahead of `build` when one phase declared `[test]` and its sibling
+ * `[build, test]`. Lists that disagree (`[a, b]` and `[b, a]`) have no such
+ * order: once only such gates are left, the first-seen one goes next.
+ */
+export function declaredOrder(lists: readonly (readonly string[])[]): string[] {
+  const seen = [...new Set(lists.flat())]
+  const before = new Map(seen.map((id) => [id, new Set<string>()]))
+  for (const list of lists) {
+    list.forEach((id, index) => {
+      for (const earlier of list.slice(0, index)) if (earlier !== id) before.get(id)?.add(earlier)
+    })
+  }
+  const placed: string[] = []
+  const left = new Set(seen)
+  while (left.size > 0) {
+    const ready = [...left].find((id) => [...(before.get(id) ?? [])].every((earlier) => !left.has(earlier)))
+    const next = ready ?? (left.values().next().value as string)
+    placed.push(next)
+    left.delete(next)
+  }
+  return placed
+}
+
 export class RunEffectExecutor implements EffectExecutor {
   readonly #options: RunExecutorOptions
   /**
@@ -1350,25 +1376,36 @@ export class RunEffectExecutor implements EffectExecutor {
     await this.#options.refreshDependencies?.(this.#integrationPlace(), nodeId)
   }
 
-  /** Which gates `#waveGates` runs on this wave, in first-declared order. */
+  /**
+   * Which gates `#waveGates` runs on this wave, each after every gate a phase
+   * declares before it (`declaredOrder`).
+   *
+   * A phase's gates run in declaration order, so a suite can lean on what an
+   * earlier gate leaves in the tree, and the payback keeps that: a narrowed
+   * gate brings the gates its phase declares before it. One observed plan had
+   * its tests load `build/server/index.js`. They passed in the lane, behind
+   * `build`, and failed the wave, where `test` alone was the payback and the
+   * integration worktree had never built.
+   */
   #waveGateIds(wave: number, members: readonly string[], conflicted: boolean): readonly string[] {
     const { gate_scope: scope, wave_gates: mode } = this.#workflow.defaults
-    const gatesOf = (ids: readonly string[]): string[] => ids.flatMap((id) => this.#node(id)?.gates ?? [])
-    const own = gatesOf(members)
-    const ids: string[] = []
+    const gatesOf = (id: string): readonly string[] => this.#node(id)?.gates ?? []
+    const lists: (readonly string[])[] = []
     if (scope === 'scoped') {
-      ids.push(
-        ...own.filter((id) => {
+      for (const member of members) {
+        const declared = gatesOf(member)
+        const narrowed = declared.map((id) => {
           const gate = this.#workflow.gates[id]
           return gate !== undefined && !isJudgeGate(gate) && gate.scoped_cmd !== undefined
-        }),
-      )
+        })
+        lists.push(declared.slice(0, narrowed.lastIndexOf(true) + 1))
+      }
     }
-    if (mode === 'every' || (mode === 'final' && conflicted)) ids.push(...own)
+    if (mode === 'every' || (mode === 'final' && conflicted)) lists.push(...members.map(gatesOf))
     if (mode !== 'off' && wave === this.#finalWave()) {
-      ids.push(...gatesOf(this.#workflow.nodes.map((node) => node.id)))
+      lists.push(...this.#workflow.nodes.map((node) => gatesOf(node.id)))
     }
-    return [...new Set(ids)]
+    return declaredOrder(lists)
   }
 
   /** The highest wave in the plan as it stands — the branch carrying every phase. */

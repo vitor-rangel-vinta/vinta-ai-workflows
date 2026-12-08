@@ -36,6 +36,7 @@ import {
   type Notifier,
   type RunEffectExecutor,
 } from '../src/executor/index.ts'
+import { declaredOrder } from '../src/executor/executor.ts'
 import { GateCache, laneTreeHash } from '../src/gates/cache.ts'
 import type {
   AgentSession,
@@ -1488,6 +1489,64 @@ describe('the git verbs', () => {
     expect(rows.map((row) => ({ node: row.nodeId, ...row.payload }))).toEqual([
       { node: 'p2', wave: 1, gate: 'unit', exit_code: 0, status: 'passed', duration_ms: expect.any(Number) },
     ])
+  })
+
+  /**
+   * The lane ran the phase's gates in declaration order, so a suite may read
+   * what an earlier gate left in the tree. One observed plan's tests loaded
+   * the server `build` wrote; with `test` alone as the payback, the wave's
+   * fresh integration worktree had no build and the wave failed.
+   */
+  describe('the payback keeps the lane’s gate order', () => {
+    const ordered = (counter: string, gatesOf: Record<string, string[]>) => (): Workflow =>
+      WorkflowSchema.parse({
+        ...twoPeers(),
+        // The payback alone: `final` would add every gate on this, the last wave.
+        defaults: { ...twoPeers().defaults, wave_gates: 'off' },
+        gates: {
+          build: { cmd: renderGate({ append: { path: counter, line: 'build' } }) },
+          unit: {
+            cmd: renderGate({ append: { path: counter, line: 'unit' } }),
+            scoped_cmd: 'echo {changed_files}',
+          },
+          lint: { cmd: renderGate({ append: { path: counter, line: 'lint' } }) },
+        },
+        nodes: twoPeers().nodes.map((node) => ({ ...node, gates: gatesOf[node.id] ?? [] })),
+      })
+
+    const ranOnWave = async (gatesOf: Record<string, string[]>): Promise<string[]> => {
+      const counter = join(mkdtempSync(join(tmpdir(), 'vinta-ai-maestro-wave-order-')), 'ran')
+      cleanups.push(() => rmSync(dirname(counter), { recursive: true, force: true }))
+      const rig = setup(ordered(counter, gatesOf))
+      await work(rig, 'p1', 0)
+      await work(rig, 'p2', 1)
+      await rig.invoke('p1', 'git_merge')
+      await rig.invoke('p2', 'git_merge')
+      return readFileSync(counter, 'utf8').trim().split('\n')
+    }
+
+    it('runs the gates a phase declares before a narrowed one, and none after it', async () => {
+      const gates = ['build', 'unit', 'lint']
+      expect(await ranOnWave({ p1: gates, p2: gates })).toEqual(['build', 'unit'])
+    })
+
+    it('keeps one phase’s order when its sibling declares the narrowed gate alone', async () => {
+      expect(await ranOnWave({ p1: ['unit'], p2: ['build', 'unit'] })).toEqual(['build', 'unit'])
+    })
+  })
+
+  describe('declaredOrder', () => {
+    it('puts each gate after every gate a list declares before it', () => {
+      expect(declaredOrder([['unit'], ['build', 'unit'], ['typecheck', 'build']])).toEqual([
+        'typecheck',
+        'build',
+        'unit',
+      ])
+    })
+
+    it('places gates the lists disagree on after the rest, in first-seen order', () => {
+      expect(declaredOrder([['a', 'b'], ['b', 'a'], ['c']])).toEqual(['c', 'a', 'b'])
+    })
   })
 
   /**
