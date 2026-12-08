@@ -9,7 +9,7 @@ The end-to-end test of the whole toolchain, recorded on video. One run takes a s
 5. **architecture**: starts **Plan architecture** on the agreed prototype, or on the spec when there is none. `plan-architecture` interviews on the structural decisions, then hands over to the architecture's review page. The person looks through the components, flows and decisions, comments on a decision, sends the comment, waits for the agent's reply, and approves. The stage checks that the `.architecture.json` says `"status": "agreed"`. A scenario with `"architecture": null` skips it.
 6. **plan**: starts **Generate plan** from the last approved step, so the plan takes the prototype and follows the architecture. `plan-feature` interviews, the person looks at the plan's review page and its schedule, and approves.
 7. **run**: starts the run from the approved plan and follows it, noting how many phases each wave ran at once.
-8. **verify**: checks out the run's final branch and runs the app's own typecheck, tests and build.
+8. **verify**: checks out the run's final branch and runs the app's own typecheck, build and tests, in that order (tests may load the build).
 9. **demo**: serves the app and walks the scenario's demo on camera, including a server restart.
 10. **edit**: cuts the recording into `walkthrough.mp4`. Agent waits are fast-forwarded and still frames are dropped.
 

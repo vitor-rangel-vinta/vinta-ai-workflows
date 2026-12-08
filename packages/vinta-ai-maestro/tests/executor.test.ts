@@ -1522,7 +1522,7 @@ describe('the git verbs', () => {
       await work(rig, 'p2', 1)
       await rig.invoke('p1', 'git_merge')
       await rig.invoke('p2', 'git_merge')
-      return readFileSync(counter, 'utf8').trim().split('\n')
+      return readFileSync(counter, 'utf8').trim().split(/\r?\n/)
     }
 
     it('runs the gates a phase declares before a narrowed one, and none after it', async () => {
