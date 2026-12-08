@@ -74,6 +74,42 @@ test('a new entry scrolls the box to the newest row', () => {
 })
 
 /**
+ * The endpoint serves a tail of fixed length, so a long conversation arrives as
+ * the same number of entries every time with a different newest one. Following
+ * keyed on the count stopped there, at exactly the length where the newest row
+ * is hardest to find by hand.
+ */
+test('a new entry is followed when the served tail is full and the count does not change', () => {
+  const view = render(<Transcript entries={lines(8)} />)
+  const box = boxOf(view)
+  size(box, { content: 2_000, view: 480 })
+  box.scrollTop = 0
+
+  view.rerender(<Transcript entries={lines(9).slice(1)} />)
+
+  expect(box.scrollTop).toBe(2_000)
+})
+
+/** Sending is asking to see the answer, wherever the reader had scrolled to. */
+test('sending from the composer returns to the newest row', () => {
+  const composer = (
+    <form onSubmit={(event) => event.preventDefault()}>
+      <button type="submit">Send</button>
+    </form>
+  )
+  const view = render(<Transcript entries={lines(8)} composer={composer} />)
+  const box = boxOf(view)
+  size(box, { content: 2_000, view: 480 })
+  scrollTo(box, 900)
+  expect(view.container.querySelector('[data-action="jump-latest"]')).not.toBe(null)
+
+  fireEvent.submit(view.container.querySelector('form') as HTMLFormElement)
+
+  expect(box.scrollTop).toBe(2_000)
+  expect(view.container.querySelector('[data-action="jump-latest"]')).toBe(null)
+})
+
+/**
  * An operator who has scrolled up is reading. Following them back down to a
  * row they did not ask for loses their place mid-sentence, which is worse than
  * the problem the following exists to fix.

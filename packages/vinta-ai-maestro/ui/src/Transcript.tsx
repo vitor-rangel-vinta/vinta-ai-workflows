@@ -100,13 +100,18 @@ export function Transcript({
   // Before paint, so a row is never briefly visible at the wrong offset. The
   // two branches are exclusive: a reader who is following wants the bottom, and
   // only a reader who is not can have asked for an earlier window.
+  //
+  // Keyed on the entries themselves, not their count. The endpoint serves a
+  // tail of fixed length, so a long conversation's count stops moving while its
+  // newest row keeps changing, and a count would follow it up to the cap and
+  // then never again.
   useLayoutEffect(() => {
     if (stick()) return
     const element = list.current
     if (element === null || anchor.current === null) return
     element.scrollTop = element.scrollHeight - anchor.current
     anchor.current = null
-  }, [entries.length, visible, stick, list])
+  }, [entries, visible, stick, list])
 
   return (
     <Panel
@@ -184,7 +189,13 @@ export function Transcript({
           />
         </>
       )}
-      {composer}
+      {composer !== undefined && (
+        // Sending is asking to see the answer: whoever scrolled up to read is
+        // taken back to the newest row, where their own message lands.
+        <div className="flex flex-col gap-3" onSubmit={jump}>
+          {composer}
+        </div>
+      )}
     </Panel>
   )
 }
