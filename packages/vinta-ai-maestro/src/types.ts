@@ -40,7 +40,7 @@ export const EFFECT_IDS = [
 export const AGENT_ROLES = ['implementer', 'fixer', 'chore', 'conflict-fixer'] as const
 
 /** Where in a phase a chore runs. `run_chore`'s `when` param selects one. */
-export const CHORE_TIMINGS = ['review', 'after_review', 'after_pr'] as const
+export const CHORE_TIMINGS = ['before_review', 'review', 'after_review', 'after_pr'] as const
 export type ChoreTiming = (typeof CHORE_TIMINGS)[number]
 
 const Id = z
@@ -483,7 +483,10 @@ export const ChoreSchema = z.strictObject({
     .enum(CHORE_TIMINGS)
     .default('after_review')
     .describe(
-      'When the chore runs. `review` runs it once the phase’s gates are green, as the phase’s ' +
+      'When the chore runs. `before_review` runs it once the phase’s gates are green and ' +
+        'before its review, so whatever it commits is reviewed and then gated with the rest of ' +
+        'the phase — for a check whose findings the agent should fix, such as a browser desk ' +
+        'check. `review` runs it after any `before_review` chores, as the phase’s ' +
         'code review: the turn ends with a `VERDICT: pass` or `VERDICT: fail` line, and the ' +
         'phase moves on only when every review chore passed. `after_review` — the default — ' +
         'runs it once the review approved, before the gates run again on the final tree. ' +

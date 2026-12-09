@@ -1603,6 +1603,7 @@ function choreMaterials(request: SpawnPromptRequest, workspace: string): ChoreMa
 function choreRules(materials: Continuation, chore: ChoreMaterials, cold: boolean): string[] {
   if (chore.when === 'after_pr') return afterPrRules(materials, chore)
   if (chore.when === 'review') return reviewRules(materials, chore, cold)
+  if (chore.when === 'before_review') return beforeReviewRules(materials, chore)
   return [
     '',
     '## What this turn is, and is not',
@@ -1620,6 +1621,42 @@ function choreRules(materials: Continuation, chore: ChoreMaterials, cold: boolea
     "Do not run this phase's gates. They run on their own immediately after this",
     'turn, against what you commit, so running them here costs the most contended',
     'capacity on the machine to learn something the run is about to learn anyway.',
+    ...(chore.skill === null
+      ? []
+      : [
+          '',
+          `Use the \`${chore.skill}\` skill for this. If your harness has no such skill,`,
+          'say so in your report and do the work by the instruction below.',
+        ]),
+  ]
+}
+
+/**
+ * The rules for a chore that runs between the phase's green gates and its review.
+ *
+ * The one chore timing whose edits a reviewer still sees. That is the reason to
+ * pick it: a check whose findings the agent should fix — a browser desk check —
+ * fixes them here, and the review that follows judges the fix with the rest of
+ * the diff instead of a polish turn merging it unreviewed.
+ */
+function beforeReviewRules(materials: Continuation, chore: ChoreMaterials): string[] {
+  return [
+    '',
+    '## What this turn is, and is not',
+    `Your scope is this phase's own diff — \`git diff ${materials.baseBranch}...${materials.branch}\`,`,
+    'plus anything still uncommitted in this worktree. A file this phase did not',
+    'touch is out of scope however much it might benefit; reading one to understand',
+    'what you are changing is fine, editing it is not.',
+    '',
+    "The phase is written and its gates are green; its review runs right after this",
+    'turn and sees everything you commit. Do what the chore says and nothing else:',
+    'fix what the chore finds in this diff, and leave the rest for the review. If the',
+    'chore turns out not to apply to this diff, change nothing and say so — that is',
+    'a complete and correct outcome, not a failure.',
+    '',
+    "Do not run this phase's gates. They run again on the final tree once the review",
+    'approves, so running them here costs the most contended capacity on the machine',
+    'to learn something the run is about to learn anyway.',
     ...(chore.skill === null
       ? []
       : [
@@ -1949,7 +1986,9 @@ function renderChore(materials: Materials, chore: ChoreMaterials): string {
           '',
           '## The phase this diff was implementing',
           'Context for judging what the diff is for. It is not a list of work to do —',
-          'the phase is already written and reviewed.',
+          chore.when === 'before_review'
+            ? 'the phase is already written, and its review comes next.'
+            : 'the phase is already written and reviewed.',
         ]),
     '',
     materials.brief,

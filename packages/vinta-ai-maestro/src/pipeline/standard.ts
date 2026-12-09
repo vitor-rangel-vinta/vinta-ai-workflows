@@ -199,6 +199,21 @@ export const STANDARD_PHASE: Pipeline = PipelineSchema.parse({
       ],
     },
     {
+      id: 'check',
+      name: 'Check',
+      position: { x: 300, y: -140 },
+      onEnter: [
+        {
+          id: 'e-check',
+          definitionId: 'run_chore',
+          params: { when: 'before_review' },
+          description:
+            'The chores this node runs between green gates and its review. None is a no-op. ' +
+            'What they commit is reviewed next, then gated at verify.',
+        },
+      ],
+    },
+    {
       id: 'review',
       name: 'Review',
       position: { x: 400, y: 0 },
@@ -291,7 +306,10 @@ export const STANDARD_PHASE: Pipeline = PipelineSchema.parse({
   ],
   transitions: [
     { id: 't-implemented', from: 'implement', to: 'gate' },
-    { id: 't-gate-pass', from: 'gate', to: 'review', guard: 'gate.exit_code == 0' },
+    { id: 't-gate-pass', from: 'gate', to: 'check', guard: 'gate.exit_code == 0' },
+    // Once, on the way in: `unapproved → review` re-runs the review alone, so a
+    // second review pass never pays for a second browser walk.
+    { id: 't-checked', from: 'check', to: 'review' },
     // The budget is checked here, in front of the fixer, so that every fixer
     // that does run is also gated. `max_fix_rounds: 2` allows two fixers: the
     // count is of fixers already spent, so the third red gate is the one that

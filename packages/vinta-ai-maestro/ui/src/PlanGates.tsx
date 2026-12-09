@@ -180,7 +180,7 @@ export function PlanGates({
                 <li key={id} className="flex flex-col gap-0.5 py-2">
                   <span className="flex items-center gap-2">
                     <span className="font-mono">{id}</span>
-                    <Chip tone="idle">{chore.when === 'after_pr' ? 'after PR' : 'before gates'}</Chip>
+                    <Chip tone="idle">{chore.when === 'after_pr' ? 'after PR' : chore.when === 'before_review' ? 'before review' : 'before gates'}</Chip>
                     {workflow.defaults.chores.includes(id) && <Chip tone="ok">every phase</Chip>}
                   </span>
                   {chore.description !== undefined && (

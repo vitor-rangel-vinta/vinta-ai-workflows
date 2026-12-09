@@ -11,6 +11,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **New `before_review` chore timing in `workflow.v1`, and a `check` state in
+  `standard-phase`.** A chore with `"when": "before_review"` runs once the
+  phase's gates are green and before its review, so the review judges what it
+  commits and the verify gates run on it after. It is for a check that should
+  fix what it finds, which an `after_review` chore cannot do safely: its edits
+  are gated but never reviewed. `check` runs once per attempt; a second review
+  pass after `continue` skips it. Additive; a workflow with no `before_review`
+  chore runs exactly as before.
+
 - **`nodes[].extra_chores` in `workflow.v1`.** A phase may name chores it runs
   *on top of* the list `chores` / `defaults.chores` resolves to, instead of
   replacing it. For a chore the plan judged only some phases need — the
@@ -70,14 +79,14 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`dev-desk-check` runs per phase by default.** `plan-feature` judges each
   phase at plan time and writes a `**Desk check**: yes — <what to walk>` /
   `no — <why>` line. A phase is marked `yes` when a user can reach its change
-  through the browser from the project's local environment, end to end. `implement-plan`
-  runs the skill in a new **phase mode** after each marked phase's review, asks
-  about it at Step 0 (question g), and has the implementer fix the Blocker and
-  Major findings the phase's own diff caused. In a `vinta-ai-maestro` run,
-  `plan-feature` emits an `after_review` `dev-desk-check` chore and puts it on
-  the marked nodes' `extra_chores` only. That chore only reports: an
-  `after_review` chore's edits are not re-reviewed, so it fixes nothing and its
-  findings stay in the report. Phase mode walks only the app served from the
+  through the browser from the project's local environment, end to end. On
+  those phases the skill runs in a new **phase mode** once the gates are green
+  and **before the review**, and the implementer fixes the Blocker and Major
+  findings the phase's own diff caused, so the review judges the fixes with
+  the rest of the diff. `implement-plan` asks about it at Step 0 (question g).
+  In a `vinta-ai-maestro` run, `plan-feature` emits a `before_review`
+  `dev-desk-check` chore and puts it on the marked nodes' `extra_chores` only.
+  Phase mode walks only the app served from the
   phase's own worktree, backend included. It never walks a sibling checkout's
   dev server, and it treats `writes: confirm` as `forbidden`, because nobody is
   there to authorise a write. Bootstrap now recommends `dev-desk-check` by

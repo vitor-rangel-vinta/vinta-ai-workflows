@@ -218,7 +218,7 @@ export function PhaseInspector({
               <li key={id} className="flex flex-col gap-1.5 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-2 text-[13px]">
                   <span className="font-mono font-medium">{id}</span>
-                  <Chip tone="idle">{chore.when === 'after_pr' ? 'after the PR' : 'before the gates'}</Chip>
+                  <Chip tone="idle">{chore.when === 'after_pr' ? 'after the PR' : chore.when === 'before_review' ? 'before the review' : 'before the gates'}</Chip>
                   {chore.skill !== undefined && (
                     <span className="text-muted-foreground">
                       skill <code className="font-mono">{chore.skill}</code>
@@ -312,6 +312,7 @@ function Pipeline({
     )
   }
   const reviews = choresFor(workflow, node, 'review').length
+  const checks = choresFor(workflow, node, 'before_review').length
   const polish = choresFor(workflow, node, 'after_review').length
   const budget = node.max_fix_rounds
   const gateList = gates === 0 ? 'none' : node.gates.join(', ')
@@ -323,6 +324,7 @@ function Pipeline({
       label: 'Gates',
       detail: budget === undefined ? `${gateList} · fix until green` : `${gateList} · fix ≤ ${budget}`,
     },
+    { id: 'check', label: 'Check', detail: checks === 0 ? 'no chores' : `${checks} chore${checks === 1 ? '' : 's'}` },
     {
       id: 'review',
       label: 'Review',
@@ -335,7 +337,7 @@ function Pipeline({
     },
     { id: 'polish', label: 'Polish', detail: polish === 0 ? 'no chores' : `${polish} chore${polish === 1 ? '' : 's'}` },
     { id: 'verify', label: 'Verify', detail: gates === 0 ? 'none' : 'the gates, on the final tree' },
-    { id: 'integrate', label: 'Integrate', detail: `merge · push · PR${chores > reviews + polish ? ' · PR chores' : ''}` },
+    { id: 'integrate', label: 'Integrate', detail: `merge · push · PR${chores > checks + reviews + polish ? ' · PR chores' : ''}` },
   ]
   return (
     <ol className="flex flex-wrap items-stretch gap-1.5" data-pipeline="standard-phase" aria-label="Phase pipeline">

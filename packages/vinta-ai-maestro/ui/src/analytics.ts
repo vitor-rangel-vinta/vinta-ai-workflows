@@ -46,6 +46,7 @@ export function bucketOf(step: string): Bucket {
     case 'gate':
     case 'verify':
       return 'Gates'
+    case 'check':
     case 'review':
     case 'unapproved':
       return 'Review'

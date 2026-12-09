@@ -147,7 +147,7 @@ To avoid maintaining the same shape twice, **zod in `src/types.ts` is the source
 Two graphs, deliberately separate:
 
 - **The plan graph** (`nodes` + `depends_on`) is a DAG — which phases exist and what each needs. This is what the live view renders and what users edit most.
-- **The phase pipeline** (`pipelines`) is a state machine — implement → gate → review → polish → verify → integrate, with a fix loop on red gates, guards and side effects. This is what `vinta-state-machine-editor` edits.
+- **The phase pipeline** (`pipelines`) is a state machine — implement → gate → check → review → polish → verify → integrate, with a fix loop on red gates, guards and side effects. This is what `vinta-state-machine-editor` edits.
 
 Expressing parallel phase execution inside a single state machine would require parallel regions and gets awkward immediately; keeping them separate keeps each editor simple.
 
@@ -231,7 +231,7 @@ The editor's design says hosts inject the side-effect catalog and treat guards a
 |---|---|---|
 | `spawn_agent` | `role`, `prompt_template`, `harness?`, `model?`, `session?`, `verdict?` | `role` ∈ implementer, fixer, chore, conflict-fixer. `verdict: true` reads the turn's closing `VERDICT:` line into `review.verdict` (§16) |
 | `run_gate` | `gate`, `no_cache?` | Acquires the gate's resources first — and every codegen step's, because the steps (§8) run first in the same effect and a failing one is the red gate. `no_cache` skips the cache (§13.4) for every gate it runs (`true`) or for the one it names, and the fresh result replaces the entry |
-| `run_chore` | `chore?`, `when?` | One agent turn per chore the node runs; no `chore` takes the node's own list, narrowed to the chores whose `when` matches (`review`, `after_review` by default, or `after_pr`). With `when: review` it states `review.verdict` (§16) |
+| `run_chore` | `chore?`, `when?` | One agent turn per chore the node runs; no `chore` takes the node's own list, narrowed to the chores whose `when` matches (`before_review`, `review`, `after_review` by default, or `after_pr`). With `when: review` it states `review.verdict` (§16) |
 | `git_branch` | `from` | `from` resolves via the dependency-derived base rule |
 | `git_merge` | `branch`, `strategy` | `--no-ff` for lane merges; never squash |
 | `git_push` | — | |
@@ -248,8 +248,8 @@ Guards are expressions over a small documented context: `review.verdict`, `gate.
 The default `standard-phase` pipeline ships with the package:
 
 ```
-implement ──▶ gate ──┬─ exit=0 ──▶ review ──┬─ verdict=pass ──▶ polish ──▶ verify ──┬─ exit=0 ──▶ integrate ──▶ done
-                     │                      └─ otherwise ──▶ unapproved             └─ exit≠0 ──▶ fix
+implement ──▶ gate ──┬─ exit=0 ──▶ check ──▶ review ──┬─ verdict=pass ──▶ polish ──▶ verify ──┬─ exit=0 ──▶ integrate ──▶ done
+                     │                                 └─ otherwise ──▶ unapproved             └─ exit≠0 ──▶ fix
                      └─ exit≠0 ──▶ fix ──▶ gate
 gate / verify ── guard: gate.stalled, or max_fix_rounds set and fix_rounds >= it ──▶ exhausted
 exhausted  ──┬─ continue (grant_fix_rounds) ──▶ fix
@@ -259,9 +259,9 @@ unapproved ──┬─ continue ──▶ review
              └─ stop ──▶ failed
 ```
 
-Each step runs on what the step before it passed. The gates run first because they are cheap next to a review, and a review of code that does not build is wasted. `review` runs the phase's review chores (§16) once the gates are green. `polish` runs the `after_review` chores (§8) once the review approved. `verify` runs the gates again on the tree that merges, because the review loop and the polish both edit it.
+Each step runs on what the step before it passed. The gates run first because they are cheap next to a review, and a review of code that does not build is wasted. `check` runs the `before_review` chores once the gates are green, and `review` runs the phase's review chores (§16) after them. `polish` runs the `after_review` chores (§8) once the review approved. `verify` runs the gates again on the tree that merges, because the check, the review loop and the polish all edit it.
 
-`polish` sits where it does on purpose: a chore edits the tree, so anywhere after the last gate merges a diff the gates never ran against, and anywhere before the review has the review rewriting what the chore just did. A chore declared `when: after_pr` is the exception. It runs at the end of `integrate`, after `open_pr`, because it is about the PR rather than the diff. It must not edit the tree, it is skipped when no PR opened, and it cannot be `on_failure: fail`, because the phase is already merged. Because nothing after it can fail the phase, the node's dependents are released as it starts (§6); a crew member finishing one is waited for rather than covered.
+`polish` sits where it does on purpose: a chore edits the tree, so anywhere after the last gate merges a diff the gates never ran against, and anywhere before the review has the review rewriting what the chore just did. **`check` is for the chore whose edits should be reviewed.** A polish chore's edits are gated but never reviewed, which is right for a comment pass and wrong for a check that fixes what it finds: `plan-feature`'s browser desk check runs here, so its fixes reach the reviewer with the rest of the diff. `check` runs once on the way in: `unapproved → review` re-runs the review alone, without the check. A chore declared `when: after_pr` is the exception. It runs at the end of `integrate`, after `open_pr`, because it is about the PR rather than the diff. It must not edit the tree, it is skipped when no PR opened, and it cannot be `on_failure: fail`, because the phase is already merged. Because nothing after it can fail the phase, the node's dependents are released as it starts (§6); a crew member finishing one is waited for rather than covered.
 
 ### 5.3 Journal and on-disk layout
 

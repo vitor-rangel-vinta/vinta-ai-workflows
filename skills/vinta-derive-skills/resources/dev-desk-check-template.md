@@ -1,6 +1,6 @@
 ---
 name: dev-desk-check
-description: Drive a real browser through {{PROJECT_NAME}} as a user and report what actually renders — the manual pass that complements automated e2e. Takes a plan from the branch diff, from QA use-case ids, or from a ticket; preflights the frontend and backend for the chosen environment ({{QA_ENVIRONMENT_NAMES}}); walks the flows; and writes an evidence-backed report to {{QA_REPORT_DIR}} plus a Q.A. section on the PR. Enforces this project's per-environment write policy and data-sensitivity rules before it opens the browser. Use when the user says "desk check this branch", "QA this branch", "check this in the browser", "does this actually work", "walk through the new flow", or before handing a UI change to review. Also runs per phase, unattended, on the phases a plan marks `**Desk check**: yes` — implement-plan after each such phase's review, and vinta-ai-maestro as the `dev-desk-check` chore.
+description: Drive a real browser through {{PROJECT_NAME}} as a user and report what actually renders — the manual pass that complements automated e2e. Takes a plan from the branch diff, from QA use-case ids, or from a ticket; preflights the frontend and backend for the chosen environment ({{QA_ENVIRONMENT_NAMES}}); walks the flows; and writes an evidence-backed report to {{QA_REPORT_DIR}} plus a Q.A. section on the PR. Enforces this project's per-environment write policy and data-sensitivity rules before it opens the browser. Use when the user says "desk check this branch", "QA this branch", "check this in the browser", "does this actually work", "walk through the new flow", or before handing a UI change to review. Also runs per phase, unattended, on the phases a plan marks `**Desk check**: yes` — implement-plan before each such phase's review, and vinta-ai-maestro as the `dev-desk-check` chore.
 ---
 
 # Dev desk check
@@ -17,7 +17,7 @@ that compiles, a route that is registered, a query that returns 200 and a passin
 about code — none of them is evidence that a user can complete the flow.
 
 Run it two ways. **By hand**, when a UI change is ready to be believed. **Per phase**, by default: a plan marks
-each phase whose change a user can reach through the browser `**Desk check**: yes`, and `implement-plan` (after
+each phase whose change a user can reach through the browser `**Desk check**: yes`, and `implement-plan` (before
 that phase's review) or `vinta-ai-maestro` (as the `dev-desk-check` chore) runs this skill in phase mode on
 exactly those phases. Phases with nothing a user can reach are never walked, which is what keeps a browser pass
 per phase affordable. `run_options.dev-desk-check.per_phase: false` turns the per-phase run off for the project.
@@ -40,7 +40,7 @@ evidence nobody can reproduce, and a browser pass this skill did not actually dr
 
 ## Phase mode — one plan phase, unattended
 
-When a plan-execution run invokes this skill for one phase — `implement-plan` after the phase's review, or a
+When a plan-execution run invokes this skill for one phase — `implement-plan` before the phase's review, or a
 `vinta-ai-maestro` `dev-desk-check` chore — the run is already resolved and nobody is waiting to answer Step 0.
 Everything below applies, with these differences:
 

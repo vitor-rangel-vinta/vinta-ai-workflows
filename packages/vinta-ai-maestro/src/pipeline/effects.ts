@@ -48,8 +48,8 @@ export const EFFECT_CATALOG: Readonly<Record<EffectId, EffectDefinition>> = {
     params: ['chore', 'when'],
     description:
       'Runs the node’s declared chores as agent turns, in order — `defaults.chores` unless the ' +
-      'node named its own. `when` picks which of them run here: `review`, `after_review` (the ' +
-      'default) or `after_pr`, matched against each chore’s own `when`. `chore` runs exactly ' +
+      'node named its own. `when` picks which of them run here: `before_review`, `review`, ' +
+      '`after_review` (the default) or `after_pr`, matched against each chore’s own `when`. `chore` runs exactly ' +
       'one instead, whatever the node declared. Each turn continues the slot its chore names, ' +
       'so the default is the implementer’s session. Run with `when: review`, it states ' +
       '`review.verdict`: `pass` only when every review chore ended on `VERDICT: pass`, and ' +

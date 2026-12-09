@@ -2126,7 +2126,7 @@ describe('a review that leaves the lane dirty', () => {
 })
 
 describe('standard-phase under the scheduler', () => {
-  it('runs implement → gate → review → polish → verify → integrate → done', async () => {
+  it('runs implement → gate → check → review → polish → verify → integrate → done', async () => {
     const r = rig(reviewedWorkflow(), { outcomes: APPROVED })
 
     const report = await r.scheduler.run()
@@ -2136,6 +2136,7 @@ describe('standard-phase under the scheduler', () => {
       'e-branch',
       'e-implement',
       'e-gate',
+      'e-check',
       // The review chore's turn, then the `run_chore` it ran under.
       'e-review:review',
       'e-review',
@@ -2579,7 +2580,15 @@ describe('§16 the review', () => {
     const steps = r.journal
       .events('run-1')
       .flatMap((event) => (event.type === 'node_step' ? [event.payload] : []))
-    expect(steps.map((step) => step.state)).toEqual(['implement', 'gate', 'review', 'polish', 'verify', 'integrate'])
+    expect(steps.map((step) => step.state)).toEqual([
+      'implement',
+      'gate',
+      'check',
+      'review',
+      'polish',
+      'verify',
+      'integrate',
+    ])
     expect(new Set(steps.map((step) => step.attempt))).toEqual(new Set([1]))
     expect(r.journal.nodeSteps('run-1').get('a')).toBe('integrate')
   })
@@ -2600,6 +2609,30 @@ describe('§16 the review', () => {
       { chore: 'review', status: 'ran', duration_ms: expect.any(Number) },
       { chore: 'deslop', status: 'ran', duration_ms: expect.any(Number) },
     ])
+    expectDrained(r)
+  })
+
+  it('runs a before_review chore between the gates and the review, once', async () => {
+    const workflow = standardWorkflow([node('a', [], { gates: ['unit'], chores: ['review'], extra_chores: ['desk'] })], {
+      review: REVIEW_CHORE,
+      desk: { prompt: 'Walk the changed screens in a browser.', when: 'before_review' },
+    })
+    const r = rig(workflow, {
+      outcomes: { ...APPROVED, 'e-review:review': [verdict('fail'), verdict('pass')] },
+    })
+
+    const running = r.scheduler.run()
+    await until(() => r.scheduler.statuses['a'] === 'awaiting_human', 'the unapproved review')
+    r.scheduler.answer('a', { human: { answer: 'continue' } })
+    expect((await running).statuses).toEqual({ a: 'done' })
+    expect(orderOf(r, ['e-gate', 'e-check:desk', 'e-review:review', 'e-verify']).slice(0, 3)).toEqual([
+      'e-gate',
+      'e-check:desk',
+      'e-review:review',
+    ])
+    // A second review pass, after `continue`, does not walk the browser again.
+    expect(countOf(r, 'e-check:desk')).toBe(1)
+    expect(countOf(r, 'e-review:review')).toBe(2)
     expectDrained(r)
   })
 
