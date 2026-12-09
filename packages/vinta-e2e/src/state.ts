@@ -111,6 +111,8 @@ export interface State {
   discarded?: { segment: number; from: number }[]
   /** Answers the policy could not give as asked: a pick that matched no option. */
   notes: string[]
+  /** The run's `node_modules` were removed when it ended (`cleanup.ts`); a resume reinstalls the project's. */
+  depsRemoved?: boolean
 }
 
 export function statePath(workdir: string): string {

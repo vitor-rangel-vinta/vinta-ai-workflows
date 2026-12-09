@@ -3,14 +3,16 @@
  *
  *   run [--scenario <name>] [--workdir <dir>] [--source <dir>] [--headed]
  *       [--permission <auto|full|judged>] [--desktop] [--until <stage>]
- *       [--start <stage> [--fixture <name|dir>]]
- *   resume <workdir> [--headed] [--from <stage>] [--until <stage>]
+ *       [--start <stage> [--fixture <name|dir>]] [--keep-deps]
+ *   resume <workdir> [--headed] [--from <stage>] [--until <stage>] [--keep-deps]
  *   capture <workdir> [--fixture <name|dir>]
  *   edit <workdir> [--idle-speed <n>]
+ *   clean <workdir>...
  *   scenarios
  *
  * A run spends real agent time (about an hour), so nothing here runs in CI or
- * in `pnpm test`.
+ * in `pnpm test`. A run that does not fail removes its `node_modules` when it
+ * ends (`cleanup.ts`); `clean` does the same for earlier runs.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -18,6 +20,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { demo, demoCheckout, verify } from './app.ts'
+import { removeDependencies } from './cleanup.ts'
 import {
   attachMaestro,
   buildDesktop,
@@ -51,7 +54,7 @@ import { Recorder, recordedSegments } from './recorder.ts'
 import { writeReport } from './report.ts'
 import { loadScenario, type Scenario } from './scenario.ts'
 import { bootstrap, checkBootstrap, commitAll, packMaestro, packTab, prepare } from './setup.ts'
-import { killAll, Log } from './shell.ts'
+import { killAll, Log, run } from './shell.ts'
 import {
   isRecorded,
   loadState,
@@ -65,9 +68,12 @@ import {
 const USAGE = `usage: pnpm --filter vinta-e2e e2e run [--scenario <name>] [--workdir <dir>] [--source <dir>]
                                      [--headed] [--permission <auto|full|judged>] [--desktop]
                                      [--until <stage>] [--start <stage> [--fixture <name|dir>]]
+                                     [--keep-deps]
        pnpm --filter vinta-e2e e2e resume <workdir> [--headed] [--from <stage>] [--until <stage>]
+                                     [--keep-deps]
        pnpm --filter vinta-e2e e2e capture <workdir> [--fixture <name|dir>]
        pnpm --filter vinta-e2e e2e edit <workdir> [--idle-speed <n>]
+       pnpm --filter vinta-e2e e2e clean <workdir>...
        pnpm --filter vinta-e2e e2e scenarios
 
 stages: ${STAGES.join(' → ')}`
@@ -109,6 +115,7 @@ async function main(argv: string[]): Promise<number> {
       start: { type: 'string' },
       fixture: { type: 'string' },
       'idle-speed': { type: 'string' },
+      'keep-deps': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -210,6 +217,7 @@ async function main(argv: string[]): Promise<number> {
         headed: values.headed === true,
         permission,
         until: values.until,
+        keepDeps: values['keep-deps'] === true,
       })
     }
     case 'resume': {
@@ -230,6 +238,7 @@ async function main(argv: string[]): Promise<number> {
         headed: values.headed === true,
         permission,
         until: values.until,
+        keepDeps: values['keep-deps'] === true,
       })
     }
     case 'capture': {
@@ -247,6 +256,28 @@ async function main(argv: string[]): Promise<number> {
       log.info(
         `captured ${fixture.stages.map((entry) => entry.stage).join(', ')} into ${describeFixture(out)}`,
       )
+      return 0
+    }
+    case 'clean': {
+      if (positionals.length === 0) {
+        console.error('clean needs the work directory of one or more runs')
+        return 2
+      }
+      for (const workdir of positionals.map(fromCaller)) {
+        const state = loadState(workdir)
+        if (state === null) {
+          console.error(`${workdir} is not an e2e work directory (no state.json); left as it is`)
+          continue
+        }
+        if (lockHolder(workdir) !== null) {
+          console.error(`${workdir} is in use by a running e2e; left as it is`)
+          continue
+        }
+        const removed = removeDependencies(workdir)
+        state.depsRemoved = true
+        saveState(workdir, state)
+        console.log(`${workdir}: removed ${removed.length} node_modules folder(s)`)
+      }
       return 0
     }
     case 'edit': {
@@ -284,23 +315,19 @@ interface Execution {
   headed: boolean
   permission: string
   until: string | undefined
+  /** Keep the run's `node_modules` when it ends. */
+  keepDeps: boolean
 }
 
-async function execute({
-  scenario,
-  state,
-  workdir,
-  headed,
-  permission,
-  until,
-}: Execution): Promise<number> {
+async function execute(execution: Execution): Promise<number> {
+  const { workdir } = execution
   const holder = lockWorkdir(workdir)
   if (holder !== null) {
     console.error(`another e2e (pid ${holder}) is using ${workdir}; wait for it or stop it first`)
     return 2
   }
   try {
-    return await executeLocked({ scenario, state, workdir, headed, permission, until })
+    return await executeLocked(execution)
   } finally {
     rmSync(lockPath(workdir), { force: true })
   }
@@ -308,25 +335,30 @@ async function execute({
 
 const lockPath = (workdir: string): string => join(workdir, '.e2e.lock')
 
+/** The pid of a live e2e holding `workdir`'s lock, or null. */
+function lockHolder(workdir: string): number | null {
+  const path = lockPath(workdir)
+  if (!existsSync(path)) return null
+  const pid = Number(readFileSync(path, 'utf8').trim())
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return null
+  try {
+    process.kill(pid, 0)
+    return pid
+  } catch {
+    // Gone: a crashed run's lock.
+    return null
+  }
+}
+
 /**
  * Two runs on one work directory would interleave their state saves and
  * their video segments. Returns the pid holding the lock, or null once this
  * process holds it. A lock whose process is gone is taken over.
  */
 function lockWorkdir(workdir: string): number | null {
-  const path = lockPath(workdir)
-  if (existsSync(path)) {
-    const pid = Number(readFileSync(path, 'utf8').trim())
-    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
-      try {
-        process.kill(pid, 0)
-        return pid
-      } catch {
-        // Gone: a crashed run's lock.
-      }
-    }
-  }
-  writeFileSync(path, String(process.pid))
+  const holder = lockHolder(workdir)
+  if (holder !== null) return holder
+  writeFileSync(lockPath(workdir), String(process.pid))
   return null
 }
 
@@ -337,6 +369,7 @@ async function executeLocked({
   headed,
   permission,
   until,
+  keepDeps,
 }: Execution): Promise<number> {
   const log = new Log(workdir)
   const videoDir = join(workdir, 'video')
@@ -345,6 +378,17 @@ async function executeLocked({
     writeReport(workdir, state)
   }
   log.info(`work directory ${workdir}`)
+  // A run that ended cleanly gave its dependencies back; the stages left need the project's.
+  if (state.depsRemoved === true && nextStage(state) !== null) {
+    log.info('reinstalling the project’s dependencies, removed when the run last ended')
+    await run('npm', ['ci'], {
+      cwd: state.project,
+      logFile: log.file('reinstall.log'),
+      timeoutMs: 10 * 60_000,
+    })
+    delete state.depsRemoved
+    save()
+  }
 
   let maestro: Maestro | null = null
   let recorder: Recorder | null = null
@@ -631,6 +675,17 @@ async function executeLocked({
       save()
     } catch (error) {
       log.info(`editing the failed run's video failed: ${String(error)}`)
+    }
+  }
+  // After the video, which needs nothing installed. A failed run keeps them for its resume.
+  if (!failed && !keepDeps) {
+    const removed = removeDependencies(workdir)
+    if (removed.length > 0) {
+      state.depsRemoved = true
+      save()
+      log.info(
+        `removed ${removed.length} node_modules folder(s) to free the disk (--keep-deps keeps them)`,
+      )
     }
   }
   writeReport(workdir, state)

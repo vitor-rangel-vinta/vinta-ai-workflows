@@ -38,6 +38,7 @@ pnpm --filter vinta-e2e e2e run
 | `--desktop` | off | Runs everything in Maestro Desktop, recorded from the screen, with no browser. macOS only. See below. |
 | `--start <stage>` | — | Starts at `spec`, `prototype`, `architecture`, `plan` or `run`, with every stage before it restored from a fixture instead of run. See below. |
 | `--fixture <name\|dir>` | the scenario's name | Which fixture `--start` restores from: a name under `fixtures/`, or a directory. |
+| `--keep-deps` | off | Keeps the run's `node_modules` when it ends. See [What a run leaves](#what-a-run-leaves). |
 
 ### Starting from pre-defined stages
 
@@ -111,6 +112,14 @@ In the work directory:
 - `walkthrough.mp4`, or `walkthrough-failed.mp4` when a stage failed.
 - `logs/`: every command's output, the bootstrap agent's transcript (`bootstrap.jsonl`) and its report, maestro's log with the access token redacted, and a screenshot of any failed demo step.
 - The project itself, with its plan branches, and `app/`, a worktree of the finished code.
+
+Without its `node_modules`, unless the run failed. Installed dependencies are nearly all of a work directory (about 2 GB: the project's, one copy per maestro lane, and `app/`'s), so a run that passes or stops at `--until` removes every `node_modules` under it when it ends. `--keep-deps` keeps them. A `resume` reinstalls the project's with `npm ci` before it goes on, and `verify` installs `app/`'s as it always does. A failed run keeps its dependencies, since it is the one you are likely to resume or inspect. For runs from before this, or ones you kept:
+
+```bash
+pnpm --filter vinta-e2e e2e clean ~/.vinta-e2e/*/
+```
+
+It skips a work directory an e2e is still running in.
 
 The run exits 1 when any stage fails. A stage fails when:
 
