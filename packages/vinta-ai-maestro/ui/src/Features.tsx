@@ -10,6 +10,14 @@
  * plans directory, is a feature of its own. A session that has not written its
  * folder yet (a spec interview under way) is listed above them all.
  *
+ * The page starts work as well as listing it. **New feature** (a spec
+ * interview) is the header's one-click action; its menu holds **New
+ * Prototype**, **New Architecture Plan** and **New Development Plan**, which
+ * open their start form (`NewArtifact.tsx`). Each card offers the last three
+ * for its own feature, whose artifacts the form then takes as references. An
+ * action the project cannot start yet is shown disabled, with what it is
+ * missing.
+ *
  * Every link is a fragment, so the token stays where the daemon put it (§10).
  * The lists have no stream, so the page re-reads them on a timer, as the runs
  * list does.
@@ -25,7 +33,8 @@ import {
 } from 'vinta-design-system/layout'
 import { Button } from 'vinta-design-system/ui/button'
 import { Card } from 'vinta-design-system/ui/card'
-import type { AuthoringRecord, AuthoringStatus } from '../../src/authoring/wire.ts'
+import { SplitButton, SplitButtonAction, SplitButtonItem, SplitButtonMenu } from 'vinta-design-system/ui/split-button'
+import type { AuthoringIndex, AuthoringRecord, AuthoringStatus } from '../../src/authoring/wire.ts'
 import type {
   ArchitectureListResponse,
   FeatureDocumentResponse,
@@ -40,6 +49,7 @@ import { Chip } from './Chip.tsx'
 import type { Client } from './client.ts'
 import { FeatureRefused, type FeaturesClient } from './features-client.ts'
 import { Prose } from './Markdown.tsx'
+import { NEW, NEW_KINDS, type NewKind, newArtifactHref, unavailable } from './NewArtifact.tsx'
 import { EmptyNote, ErrorNote } from './Panel.tsx'
 import type { PlansClient } from './plans-client.ts'
 import { runTone } from './status.ts'
@@ -167,6 +177,7 @@ export function Features({
   readonly authoring: AuthoringClient
 }) {
   const [lists, setLists] = useState<FeatureLists | null>(null)
+  const [index, setIndex] = useState<AuthoringIndex | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -183,6 +194,7 @@ export function Features({
         ])
         if (stopped) return
         setLists({ features: folders, plans: planList, architectures: architectureList, sessions: index?.sessions ?? [], runs })
+        setIndex(index)
         setFailed(false)
       } catch {
         if (!stopped) setFailed(true)
@@ -220,12 +232,36 @@ export function Features({
               All runs
             </a>
           </Button>
-          <Button asChild size="sm">
-            <a href="#/authoring" data-action="new-feature">
-              <PlusIcon />
-              New feature
-            </a>
-          </Button>
+          <SplitButton size="sm" data-features="new">
+            <SplitButtonAction asChild>
+              <a href="#/authoring" data-action="new-feature">
+                <PlusIcon />
+                New feature
+              </a>
+            </SplitButtonAction>
+            <SplitButtonMenu label="Start something else" data-action="new-menu">
+              {NEW_KINDS.map((kind) => {
+                const reason = unavailable(index, kind)
+                return reason === null ? (
+                  <SplitButtonItem key={kind} href={newArtifactHref(kind)} data-action={`new-${kind}`}>
+                    <PlusIcon />
+                    {NEW[kind].title}
+                  </SplitButtonItem>
+                ) : (
+                  <SplitButtonItem
+                    key={kind}
+                    disabled
+                    description={reason}
+                    data-action={`new-${kind}`}
+                    data-unavailable={kind}
+                  >
+                    <PlusIcon />
+                    {NEW[kind].title}
+                  </SplitButtonItem>
+                )
+              })}
+            </SplitButtonMenu>
+          </SplitButton>
         </PageHeaderActions>
       </PageHeader>
 
@@ -262,7 +298,7 @@ export function Features({
         <ul className="flex flex-col gap-3">
           {joined.rows.map((row) => (
             <li key={row.id}>
-              <FeatureCard row={row} />
+              <FeatureCard row={row} index={index} />
             </li>
           ))}
         </ul>
@@ -271,7 +307,44 @@ export function Features({
   )
 }
 
-function FeatureCard({ row }: { readonly row: FeatureRow }) {
+/**
+ * A start-form link, or the same button disabled with what the project is
+ * missing, so an action is never silently absent.
+ */
+function NewAction({
+  kind,
+  reason,
+  action,
+  featureId,
+  variant = 'outline',
+  children,
+}: {
+  readonly kind: NewKind
+  readonly reason: string | null
+  readonly action: string
+  readonly featureId?: string
+  readonly variant?: 'outline' | 'ghost'
+  readonly children: ReactNode
+}) {
+  if (reason !== null) {
+    return (
+      <Button variant={variant} size="sm" disabled title={reason} data-action={action} data-unavailable={kind}>
+        <PlusIcon />
+        {children}
+      </Button>
+    )
+  }
+  return (
+    <Button asChild variant={variant} size="sm">
+      <a href={newArtifactHref(kind, featureId)} data-action={action}>
+        <PlusIcon />
+        {children}
+      </a>
+    </Button>
+  )
+}
+
+function FeatureCard({ row, index }: { readonly row: FeatureRow; readonly index: AuthoringIndex | null }) {
   const spec = row.documents.find((document) => document.kind === 'spec')
   const architectureDoc = row.documents.find((document) => document.kind === 'architecture')
   const planDoc = row.documents.find((document) => document.kind === 'plan')
@@ -332,6 +405,20 @@ function FeatureCard({ row }: { readonly row: FeatureRow }) {
           <Step key={document.name} href={featureHref(row.id, document.name)} data="document" quiet>
             {document.name}
           </Step>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1" data-feature-actions>
+        {NEW_KINDS.map((kind) => (
+          <NewAction
+            key={kind}
+            kind={kind}
+            reason={unavailable(index, kind)}
+            action={`feature-new-${kind}`}
+            featureId={row.id}
+            variant="ghost"
+          >
+            {NEW[kind].short}
+          </NewAction>
         ))}
       </div>
       {row.sessions.length > 0 && (

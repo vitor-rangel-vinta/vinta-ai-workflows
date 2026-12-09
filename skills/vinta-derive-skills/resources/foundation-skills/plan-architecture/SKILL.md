@@ -28,7 +28,7 @@ ai-plans/2026-12-01-order-tags/
 
 ## Inputs
 
-- **The spec, always.** Read it whole before anything else. If there is none, stop and point at [create-spec](../create-spec/SKILL.md): an architecture without a spec decides answers to questions nobody asked.
+- **The spec, always.** Read it whole before anything else. If there is none, stop and point at [create-spec](../create-spec/SKILL.md): an architecture without a spec decides answers to questions nobody asked. The one exception is a hosted session whose first message says there is no spec: see **Hosted without a spec**.
 - **The agreed prototype, when there is one.** A folder under the prototypes directory (`prototypes/` unless `prototype-lab.config.ts` says otherwise), with a `prototype.md` whose front matter says `status: Agreed`. Maestro's first message names it. Otherwise, when `.vinta-ai-workflows.yaml` has `integrations.prototype-lab: enabled` and a prototype's title matches the spec, ask once whether to design from it. Read `prototype.md`, every screen under `screens/` and `annotations.json`. The screens show which data each view needs, which states exist and which actions there are. Those are requirements on the components and the data model. The prototype is read-only here.
 - **The codebase.** Before the first question, read what the feature touches: the modules and services it extends, the models it changes, the patterns the project already uses for the same kind of problem (a queue, a background job, a permission check, an API style), and the conventions written in `AGENTS.md`. When `ai-tools/skills/create-spec/resources/project-read.md` exists, follow it for how to read. Every component you name later carries the `paths` you opened, and every option you offer is one this project would build.
 
@@ -87,7 +87,7 @@ The last round is a `kind: "readback"` round. `summary` is a short read-back of 
 Fill `architecture.v1` from the interview, the spec, the prototype and the code. Nothing in it is invented: an unverified assumption is an open question or a risk.
 
 - **`id`** is the feature folder's name. **`title`** is `<Feature> — architecture`. **`status`** is `draft` until the person approves the document.
-- **`inputs`** holds the spec's repo-relative path, plus the prototype folder when there is one.
+- **`inputs`** holds the spec's repo-relative path, plus the prototype folder when there is one. With no spec (see **Hosted without a spec**), leave `spec` out.
 - **`summary`**: three to six sentences on the shape of the solution and the two or three decisions that matter most.
 - **`diagrams[]`** holds every diagram once. Sections point at diagrams by `id`, and the renderer and the review page draw them from there. At minimum include a `context` diagram and a `container` diagram. Add a `sequence` diagram per key flow, a `data` diagram when entities change, and a `state` diagram per state machine. Mermaid rules that keep diagrams rendering:
   - quote labels with spaces or punctuation, as in `A["Tag service"]`;
@@ -182,6 +182,15 @@ When maestro hosts the session, the rules in `interview-ui`'s **Hosted by maestr
 
   A claim that fails comes back by location. Fix it and end the turn again.
 - **While the architecture is under review,** end every turn with `status: AWAITING_REVIEW`. After the approval, end with a bare `status: DONE`. Maestro checks that the document says `agreed` and that the `.md` was rendered again.
+
+## Hosted without a spec
+
+Maestro's Features page can start an architecture from the person's own words, with references they picked, and no spec. Its first message then says **There is no spec**. Only then, design without one:
+
+- **Make the folder.** Name it `<date>-<feature-kebab>` from today's date and the feature the person described, under the plans directory, and write the architecture there with that folder's name as its `id`. Check the name is not taken; never write into another feature's folder.
+- **Ask what a spec would have settled.** Your first round covers the problem and who it is for, what is in and out of scope, and how to tell it works, before the structural decisions. Record the answers in `summary` and `context`, and trace them to `spec` nowhere: `traceability` points at the prototype or at nothing.
+- **Read the references first.** They are other features' specs, plans, architectures and prototypes. What they settle is not asked again; they bind nothing.
+- **Leave `inputs.spec` out, and write no spec.**
 
 ## After approval
 

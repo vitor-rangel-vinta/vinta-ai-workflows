@@ -72,7 +72,9 @@ Dark mode is a `dark` class on `<html>`. `lib/theme.ts` owns it: `useTheme(stora
 
 `src/ui/` — shadcn/ui, installed with the CLI (`components.json` in this directory, aliases `@/ui` and `@/lib/utils`) and then made relative-import. Stock unless noted:
 
-`alert` · `badge` (**+ six tone variants, `BadgeDot`, `TONE_VARIANTS`**) · `button` · `card` · `checkbox` · `dialog` · `empty` · `field` · `input` · `kbd` · `label` · `native-select` · `popover` · `progress` · `scroll-area` · `separator` · `sheet` · `skeleton` · `slider` · `table` · `tabs` · `textarea` · `tooltip`
+`alert` · `badge` (**+ six tone variants, `BadgeDot`, `TONE_VARIANTS`**) · `button` · `card` · `checkbox` · `dialog` · `dropdown-menu` · `empty` · `field` · `input` · `kbd` · `label` · `native-select` · `popover` · `progress` · `scroll-area` · `separator` · `sheet` · `skeleton` · `slider` · **`split-button`** · `table` · `tabs` · `textarea` · `tooltip`
+
+`split-button` is ours, built on `button` and `dropdown-menu`: one default action and a chevron that opens a menu of the others, for a header where one action is the usual one and the rest are its variants. `SplitButton` sets `variant` and `size` for both halves; `SplitButtonAction` is the default (`asChild` for a link); `SplitButtonMenu` is the chevron, named by its `label`, and the menu; `SplitButtonItem` is an item that is a link given `href` and can carry a `description` line. A disabled item is never a link and keeps its place, with the reason as its description.
 
 `native-select` is deliberate: a real `<select>` keeps keyboard and form semantics and stays drivable by a test's `change` event; the Radix popover `select` is not shipped.
 

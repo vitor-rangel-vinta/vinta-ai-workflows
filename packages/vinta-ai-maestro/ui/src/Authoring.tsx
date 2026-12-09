@@ -115,6 +115,8 @@ const REFUSALS: Readonly<Record<string, string>> = {
   spec_missing: 'The spec is no longer in the plans directory.',
   plan_missing: 'The plan is no longer in the plans directory.',
   architecture_missing: 'The architecture is no longer in the plans directory.',
+  reference_missing: 'A reference is no longer there, or is outside the plans and prototypes directories.',
+  prototyping_disabled: 'Prototyping is off for this project (integrations.prototype-lab in .vinta-ai-workflows.yaml).',
   review_hosted: 'Another maestro session already answers this plan’s review.',
   review_attended: 'An agent is listening on this review from a terminal already.',
   session_closed: 'This session is closed.',
@@ -242,7 +244,7 @@ const PROTOTYPE_SETUP: Readonly<Record<string, ReactNode>> = {
   ),
 }
 
-const refusalText = (error: unknown): string =>
+export const refusalText = (error: unknown): string =>
   error instanceof AuthoringRefused ? (REFUSALS[error.code] ?? `The daemon refused it (${error.code}).`) : 'The daemon could not be reached.'
 
 export function StatusChip({ status }: { readonly status: AuthoringStatus }) {
@@ -291,7 +293,9 @@ export const titleOf = (session: AuthoringRecord): string => {
       ? 'Spec session'
       : session.skill === 'plan-architecture'
         ? 'Architecture session'
-        : 'Plan session'
+        : session.skill === 'build-prototype'
+          ? 'Prototype session'
+          : 'Plan session'
   }
   return line.length > 90 ? `${line.slice(0, 87)}…` : line
 }
@@ -643,8 +647,9 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
           .filter((other) => other.review !== null && other.reason === null)
           .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.review ?? null)
   const canArchitect = index?.skills['plan-architecture'] === true
-  // A reviewer started on a written plan has no interview to show.
-  const interviewed = !(session.review !== null && session.inputs.spec === undefined)
+  // A reviewer started on a written plan has no interview to show. A plan or
+  // architecture started with no spec had one: it works from a prompt or references.
+  const interviewed = !(session.review !== null && Object.keys(session.inputs).length === 0 && session.prompt.trim() === '')
 
   return (
     // `authoring-session` is the stylesheet's hook: it is what makes the shell
@@ -766,6 +771,21 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
           className="flex min-w-0 flex-col gap-5 lg:-m-1 lg:overflow-y-auto lg:p-1 lg:[--interview-top:0px] lg:[container-type:size]"
           data-authoring-panels
         >
+          {(session.inputs.references?.length ?? 0) > 0 && (
+            <Panel
+              title="References"
+              description="Read before the interview; they bind nothing."
+              data-authoring="references"
+            >
+              <ul className="flex flex-col gap-1">
+                {session.inputs.references?.map((path) => (
+                  <li key={path}>
+                    <code className="font-mono text-xs">{path}</code>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
           {spec !== undefined && <SpecPanel authoring={authoring} sessionId={session.id} path={spec} />}
           {spec !== undefined && (
             <NextFromSpec
@@ -789,11 +809,11 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
               prototyping={null}
             />
           )}
-          {approvedArchitecture !== undefined && session.inputs.spec !== undefined && (
+          {approvedArchitecture !== undefined && (
             <NextFromSpec
               authoring={authoring}
               session={session}
-              spec={session.inputs.spec}
+              spec={session.inputs.spec ?? null}
               prototype={session.inputs.prototype ?? null}
               architecture={approvedArchitecture}
               canArchitect={false}
@@ -1074,7 +1094,8 @@ function NextFromSpec({
 }: {
   readonly authoring: AuthoringClient
   readonly session: AuthoringRecord
-  readonly spec: string
+  /** Null for an architecture started with no spec (§21.3): its plan works from the architecture. */
+  readonly spec: string | null
   /** The approved prototype folder the plan can take, repo-relative. */
   readonly prototype: string | null
   /** The approved `.architecture.json` the plan can take, repo-relative. */
@@ -1108,7 +1129,7 @@ function NextFromSpec({
         model: choice.model.trim(),
         effort: choice.effort,
         prompt: notes,
-        spec,
+        ...(spec === null ? {} : { spec }),
         ...(kind !== 'prototype' && planPrototype !== null ? { prototype: planPrototype } : {}),
         ...(kind === 'plan' && planArchitecture !== null ? { architecture: planArchitecture } : {}),
         origin: session.id,

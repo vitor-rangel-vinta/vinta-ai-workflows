@@ -3,18 +3,26 @@
  * row joins from the other lists, the links it offers, and where the runs,
  * plans, editor and logs went.
  */
-import { act, cleanup, render, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test } from 'vitest'
-import type { AuthoringRecord } from '../../src/authoring/wire.ts'
+import type { AuthoringIndex, AuthoringRecord, CreateSessionRequest, Reference } from '../../src/authoring/wire.ts'
 import type { FeatureListResponse, PlanListResponse, RunSummary } from '../../src/daemon/schemas.ts'
 import { App } from '../src/App.tsx'
 import type { ArchitecturesClient } from '../src/architectures-client.ts'
 import type { AuthoringClient } from '../src/authoring-client.ts'
 import { createClient } from '../src/client.ts'
 import { joinFeatures } from '../src/Features.tsx'
+import { newArtifactRequest } from '../src/NewArtifact.tsx'
 import type { FeaturesClient } from '../src/features-client.ts'
 import type { PlansClient } from '../src/plans-client.ts'
 import { startStubDaemon, type StubDaemon } from './stub-daemon.ts'
+
+// Radix's checkbox measures itself with ResizeObserver when it sits in a form, and jsdom has none.
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+} as unknown as typeof ResizeObserver
 
 const ID = '2026-12-01-order-tags'
 
@@ -126,7 +134,23 @@ afterEach(async () => {
   delete (globalThis as { __VINTA_AI_MAESTRO__?: unknown }).__VINTA_AI_MAESTRO__
 })
 
-function doubles(setUp = true) {
+const SPEC_PATH = `ai-plans/${ID}/2026-12-01-ORDER_TAGS_SPEC.md`
+const ARCH_PATH = `ai-plans/${ID}/${ID}.architecture.json`
+const PROTO_PATH = 'prototypes/order-tags'
+const OTHER_PLAN = 'ai-plans/2026-11-20-exports/2026-11-20-EXPORTS_PLAN.md'
+
+const REFERENCES: readonly Reference[] = [
+  { kind: 'spec', path: SPEC_PATH, feature: ID, title: 'Order tags', agreed: false },
+  { kind: 'prototype', path: PROTO_PATH, feature: ID, title: 'Order tags', agreed: true },
+  { kind: 'architecture', path: ARCH_PATH, feature: ID, title: 'Order tags — architecture', agreed: true },
+  { kind: 'plan', path: `ai-plans/${ID}/2026-12-01-ORDER_TAGS_PLAN.md`, feature: ID, title: 'Order tags plan', agreed: false },
+  { kind: 'plan', path: OTHER_PLAN, feature: '2026-11-20-exports', title: 'Exports plan', agreed: false },
+]
+
+/** What the start forms sent, so a test can read the request back. */
+let created: CreateSessionRequest[] = []
+
+function doubles(setUp = true, index: Partial<AuthoringIndex> = {}) {
   const features: FeaturesClient = {
     list: async () => FOLDERS,
     document: async (id, name) => ({ id, name, path: `ai-plans/${id}/${name}`, kind: 'spec', text: '# Order tags\n\nTag orders.' }),
@@ -142,15 +166,27 @@ function doubles(setUp = true) {
       setup: { skill: null, install: 'npx vinta-ai-workflows install', installer: false, scope: ['AGENTS.md', 'ai-tools'] },
       permission: 'auto',
       prototyping: { enabled: false, missing: null, prototypesDir: 'prototypes' },
+      ...index,
     }),
+    references: async () => REFERENCES,
+    create: async (request: CreateSessionRequest) => {
+      created.push(request)
+      return session({ id: 'plan-20261209-cccccc', status: 'starting' })
+    },
+    // The form hands over to the new session's page, which this double does not serve.
+    interview: () => ({}),
+    detail: async () => {
+      throw new Error('not served here')
+    },
   } as unknown as AuthoringClient
   return { features, plans, architectures, authoring }
 }
 
-async function renderApp(hash: string, setUp = true) {
+async function renderApp(hash: string, setUp = true, index: Partial<AuthoringIndex> = {}) {
   daemon = await startStubDaemon({ runs: [run()], snapshots: {} })
   window.location.hash = hash
-  return render(<App client={createClient(daemon.origin, daemon.token)} {...doubles(setUp)} />)
+  created = []
+  return render(<App client={createClient(daemon.origin, daemon.token)} {...doubles(setUp, index)} />)
 }
 
 test('the bar has two sections, and Features is the home page', async () => {
@@ -231,4 +267,148 @@ test('the bar wears the brand in a browser, and leaves it to Maestro Desktop ins
   ;(globalThis as { __VINTA_AI_MAESTRO__?: unknown }).__VINTA_AI_MAESTRO__ = { token: 'from-app' }
   const app = await renderApp('')
   expect(app.container.querySelector('[data-brand]')).toBe(null)
+})
+
+/**
+ * New Prototype, New Architecture Plan and New Development Plan (§10): from
+ * the page with any references picked, or from a card with the feature's own.
+ */
+describe('starting a prototype, an architecture or a plan', () => {
+  const PROTOTYPING = { prototyping: { enabled: true, missing: null, prototypesDir: 'prototypes' } } as const
+
+  // The header's menu renders in a portal, outside the page's container, and
+  // only once opened; Radix opens it from the keyboard as well as the pointer.
+  const openNewMenu = (page: { container: HTMLElement }) => {
+    const trigger = page.container.querySelector('[data-features="new"] [data-action="new-menu"]') as Element
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+  }
+
+  test('New feature is one click; the menu beside it and every card offer the three', async () => {
+    const page = await renderApp('', true, PROTOTYPING)
+    await waitFor(() => expect(page.container.querySelector(`[data-feature="${ID}"]`)).not.toBe(null))
+    const href = (selector: string) => document.querySelector(selector)?.getAttribute('href')
+    expect(href('[data-features="new"] [data-action="new-feature"]')).toBe('#/authoring')
+    expect(document.querySelector('[data-action="new-plan"]')).toBe(null)
+    openNewMenu(page)
+    await waitFor(() => expect(href('[data-action="new-prototype"]')).toBe('#/new/prototype'))
+    expect(href('[data-action="new-architecture"]')).toBe('#/new/architecture')
+    expect(href('[data-action="new-plan"]')).toBe('#/new/plan')
+    expect(document.querySelector('[data-unavailable]')).toBe(null)
+    const card = `[data-feature="${ID}"]`
+    expect(href(`${card} [data-action="feature-new-prototype"]`)).toBe(`#/new/prototype/${ID}`)
+    expect(href(`${card} [data-action="feature-new-architecture"]`)).toBe(`#/new/architecture/${ID}`)
+    expect(href(`${card} [data-action="feature-new-plan"]`)).toBe(`#/new/plan/${ID}`)
+  })
+
+  test('an action the project cannot start is shown disabled, with what it is missing', async () => {
+    const page = await renderApp('')
+    await waitFor(() => expect(page.container.querySelector(`[data-feature="${ID}"]`)).not.toBe(null))
+    const onCard = page.container.querySelector(`[data-feature="${ID}"] [data-action="feature-new-prototype"]`) as HTMLButtonElement
+    expect(onCard.disabled).toBe(true)
+    expect(onCard.title).toContain('integrations.prototype-lab: enabled')
+    openNewMenu(page)
+    await waitFor(() => expect(document.querySelector('[data-action="new-prototype"]')).not.toBe(null))
+    const item = document.querySelector('[data-action="new-prototype"]') as HTMLElement
+    expect(item.tagName).not.toBe('A')
+    expect(item.getAttribute('data-unavailable')).toBe('prototype')
+    expect(item.hasAttribute('data-disabled')).toBe(true)
+    expect(item.textContent).toContain('New Prototype')
+    expect(item.textContent).toContain('Prototyping is off')
+    expect(document.querySelector('[data-action="new-plan"]')?.getAttribute('href')).toBe('#/new/plan')
+  })
+
+  test('the start form says why it cannot start, and offers no start', async () => {
+    const page = await renderApp('#/new/prototype')
+    await waitFor(() => expect(page.container.querySelector('[data-new-artifact="unavailable"]')).not.toBe(null))
+    fireEvent.change(page.container.querySelector('[data-field="prompt"]') as Element, { target: { value: 'Tags.' } })
+    fireEvent.change(page.container.querySelector('[data-field="model"]') as Element, { target: { value: 'opus' } })
+    expect((page.container.querySelector('[data-action="start-new-artifact"]') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("from a card, the feature's artifacts come along with nothing picked", async () => {
+    const page = await renderApp(`#/new/architecture/${ID}`)
+    await waitFor(() => expect(page.container.querySelector('[data-new-artifact="spec"]')?.textContent).toContain(SPEC_PATH))
+    const ticked = [...page.container.querySelectorAll('[data-field="reference"][data-state="checked"]')].map((box) =>
+      box.getAttribute('data-reference'),
+    )
+    expect(ticked).toEqual([PROTO_PATH, ARCH_PATH, `ai-plans/${ID}/2026-12-01-ORDER_TAGS_PLAN.md`])
+    fireEvent.change(page.container.querySelector('[data-field="model"]') as Element, { target: { value: 'opus' } })
+    const start = page.container.querySelector('[data-action="start-new-artifact"]') as HTMLButtonElement
+    await waitFor(() => expect(start.disabled).toBe(false))
+    fireEvent.click(start)
+    await waitFor(() => expect(created).toHaveLength(1))
+    // The spec's agreed prototype is the architecture's input; the rest is reading.
+    expect(created[0]).toEqual({
+      skill: 'plan-architecture',
+      harness: 'claude-code',
+      model: 'opus',
+      effort: null,
+      prompt: '',
+      spec: SPEC_PATH,
+      prototype: PROTO_PATH,
+      references: [ARCH_PATH, `ai-plans/${ID}/2026-12-01-ORDER_TAGS_PLAN.md`],
+    })
+    await waitFor(() => expect(window.location.hash).toBe('#/authoring/plan-20261209-cccccc'))
+  })
+
+  test('from the page, a picked spec brings its feature, and another feature can be added', async () => {
+    const page = await renderApp('#/new/plan')
+    await waitFor(() => expect(page.container.querySelector('[data-field="spec"]')).not.toBe(null))
+    fireEvent.change(page.container.querySelector('[data-field="spec"]') as Element, { target: { value: SPEC_PATH } })
+    fireEvent.click(page.container.querySelector(`[data-reference="${OTHER_PLAN}"]`) as Element)
+    // Untick the feature's own plan: what is ticked is what goes.
+    fireEvent.click(page.container.querySelector(`[data-reference="ai-plans/${ID}/2026-12-01-ORDER_TAGS_PLAN.md"]`) as Element)
+    fireEvent.change(page.container.querySelector('[data-field="prompt"]') as Element, { target: { value: 'Ship behind a flag.' } })
+    fireEvent.change(page.container.querySelector('[data-field="model"]') as Element, { target: { value: 'opus' } })
+    fireEvent.click(page.container.querySelector('[data-action="start-new-artifact"]') as Element)
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toMatchObject({
+      skill: 'plan-feature',
+      prompt: 'Ship behind a flag.',
+      spec: SPEC_PATH,
+      prototype: PROTO_PATH,
+      architecture: ARCH_PATH,
+      references: [OTHER_PLAN],
+    })
+  })
+
+  test('from the page, a prompt alone starts a plan with no spec', async () => {
+    const page = await renderApp('#/new/plan')
+    await waitFor(() => expect(page.container.querySelector('[data-field="spec"]')).not.toBe(null))
+    const start = page.container.querySelector('[data-action="start-new-artifact"]') as HTMLButtonElement
+    fireEvent.change(page.container.querySelector('[data-field="model"]') as Element, { target: { value: 'opus' } })
+    expect(start.disabled).toBe(true)
+    fireEvent.change(page.container.querySelector('[data-field="prompt"]') as Element, { target: { value: 'Bulk export.' } })
+    fireEvent.click(start)
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toEqual({ skill: 'plan-feature', harness: 'claude-code', model: 'opus', effort: null, prompt: 'Bulk export.' })
+  })
+
+  test('a project that is not set up goes to setup from a start form too', async () => {
+    await renderApp('#/new/plan', false)
+    await waitFor(() => expect(window.location.hash).toBe('#/authoring'))
+  })
+})
+
+describe('newArtifactRequest', () => {
+  const choice = { harness: 'codex', model: 'gpt', effort: 'high' } as const
+  const [spec, prototype, architecture, plan, other] = REFERENCES as [Reference, Reference, Reference, Reference, Reference]
+
+  test("binds only the spec's own agreed artifacts, and only where the skill takes them", () => {
+    const all = [prototype, architecture, plan, other]
+    expect(newArtifactRequest('prototype', { spec, references: all, prompt: '', choice })).toMatchObject({
+      skill: 'build-prototype',
+      spec: spec.path,
+      references: [PROTO_PATH, ARCH_PATH, plan.path, OTHER_PLAN],
+    })
+    const draft = { ...architecture, agreed: false }
+    const request = newArtifactRequest('plan', { spec, references: [draft, prototype], prompt: '', choice })
+    expect(request).toMatchObject({ prototype: PROTO_PATH, references: [ARCH_PATH] })
+    expect(request).not.toHaveProperty('architecture')
+  })
+
+  test('with no spec, nothing is bound and every pick is a reference', () => {
+    const request = newArtifactRequest('plan', { spec: null, references: [architecture, prototype], prompt: 'x', choice })
+    expect(request).toEqual({ skill: 'plan-feature', harness: 'codex', model: 'gpt', effort: 'high', prompt: 'x', references: [ARCH_PATH, PROTO_PATH] })
+  })
 })

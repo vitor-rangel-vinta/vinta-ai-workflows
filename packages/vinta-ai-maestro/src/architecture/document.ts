@@ -244,7 +244,9 @@ export const ArchitectureSchema = z
     title: Text.describe('e.g. `Order tags — architecture`.'),
     status: z.enum(ARCHITECTURE_STATUSES).describe('`agreed` once the person approved it on the review page.'),
     inputs: z.strictObject({
-      spec: Text.describe('Repo-relative path of the spec.'),
+      spec: Text.optional().describe(
+        'Repo-relative path of the spec. Absent only for an architecture started from the person’s words, with no spec.',
+      ),
       prototype: Text.optional().describe('Repo-relative path of the agreed prototype folder, when there is one.'),
     }),
     summary: Markdown.describe('Three to six sentences: the shape of the solution and the decisions that matter most.'),
