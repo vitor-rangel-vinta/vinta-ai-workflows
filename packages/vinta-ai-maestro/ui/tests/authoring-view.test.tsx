@@ -165,6 +165,7 @@ function double(
       self.created.push(request)
       return record({ status: 'starting', ...(request.skill === 'plan-feature' ? { id: 'plan-20261129-abcdef' } : {}) })
     },
+    references: async () => [],
     hostReview: async (request) => {
       self.hosted.push(request)
       return record({ id: 'plan-20261129-abcdef', skill: 'plan-feature', status: 'starting' })
@@ -912,6 +913,34 @@ test('an approved architecture offers Generate plan, carrying the architecture a
     architecture: ARCH,
     origin: 'arch-20261129-abcdef',
   })
+})
+
+test('an architecture approved with no spec still offers Generate plan, carrying it, and shows its references', async () => {
+  const references = ['ai-plans/2026-11-20-exports/2026-11-20-EXPORTS_PLAN.md', 'prototypes/order-tags']
+  const client = double({
+    session: record({
+      id: 'arch-20261129-abcdef',
+      skill: 'plan-architecture',
+      prompt: 'Bulk-export orders.',
+      status: 'done',
+      round: null,
+      inputs: { references },
+      review: ARCH,
+      artifacts: [ARCH],
+    }),
+    index: withArchitectureSkill,
+  })
+  const page = render(<AuthoringView authoring={client} sessionId="arch-20261129-abcdef" />)
+  await waitFor(() => expect(page.container.querySelector('[data-action="generate-plan"]')).not.toBeNull())
+  const listed = [...page.container.querySelectorAll('[data-authoring="references"] li')].map((item) => item.textContent)
+  expect(listed).toEqual(references)
+  // Its interview stays on the page: it was interviewed, unlike a reviewer started on a written plan.
+  expect(page.container.querySelector('[data-authoring-interview]')).not.toBeNull()
+  fireEvent.click(page.container.querySelector('[data-action="generate-plan"]') as Element)
+  fireEvent.click(page.container.querySelector('[data-action="start-plan"]') as Element)
+  await waitFor(() => expect(client.created).toHaveLength(1))
+  expect(client.created[0]).toMatchObject({ skill: 'plan-feature', architecture: ARCH, origin: 'arch-20261129-abcdef' })
+  expect(client.created[0]).not.toHaveProperty('spec')
 })
 
 // ---------------------------------------------------------------------------

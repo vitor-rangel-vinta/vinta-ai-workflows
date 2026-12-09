@@ -45,6 +45,7 @@ import type { Client } from './client.ts'
 import { DiffView } from './DiffView.tsx'
 import { EditorList, EditorView } from './Editor.tsx'
 import { FeatureDocumentView, Features } from './Features.tsx'
+import { NewArtifact, type NewKind } from './NewArtifact.tsx'
 import { pageFeaturesClient, type FeaturesClient } from './features-client.ts'
 import { Logs } from './Logs.tsx'
 import { Segmented } from './Segmented.tsx'
@@ -86,6 +87,8 @@ const AUTHORING_ROUTE = /^#\/authoring(?:\/([^/]+))?$/
 const RUNS_ROUTE = /^#\/runs$/
 // A feature id and a document name are one segment each, so the two cannot run into each other.
 const FEATURES_ROUTE = /^#\/features(?:\/([^/]+)\/([^/]+))?$/
+// New Prototype, New Architecture Plan, New Development Plan: from the page, or from a feature's card.
+const NEW_ROUTE = /^#\/new\/(prototype|architecture|plan)(?:\/([^/]+))?$/
 
 type Route =
   // The Features page (`#/`, `#/features`) and one of a feature's documents.
@@ -124,6 +127,8 @@ type Route =
   | { readonly kind: 'settings' }
   // §21: a hosted spec or plan session, or the page that starts one.
   | { readonly kind: 'authoring'; readonly sessionId: string | null }
+  // §10: the start form for a prototype, architecture or plan session, maybe from a feature's card.
+  | { readonly kind: 'new'; readonly artifact: NewKind; readonly featureId: string | null }
 
 /**
  * The editor talks to workflow endpoints the run client does not carry, so it
@@ -282,6 +287,16 @@ export function App({
       )
     }
     if (route.kind === 'runs') return <Runs client={client} />
+    if (route.kind === 'new') {
+      return (
+        <NewArtifact
+          key={`${route.artifact}/${route.featureId ?? ''}`}
+          authoring={authoringClient}
+          kind={route.artifact}
+          featureId={route.featureId}
+        />
+      )
+    }
     if (route.kind === 'logs' || route.kind === 'settings') {
       return (
         <div className="flex flex-col gap-5">
@@ -382,9 +397,9 @@ export function App({
 const SETUP_HASH = '#/authoring'
 const SETUP_RECHECK_MS = 10_000
 
-/** The pages a project that is not set up has no use for: Features (the landing page) and Project Settings. */
+/** The pages a project that is not set up has no use for: Features (the landing page), its start forms and Project Settings. */
 function gated(route: Route | null): boolean {
-  return route === null || route.kind === 'features' || route.kind === 'settings'
+  return route === null || route.kind === 'features' || route.kind === 'new' || route.kind === 'settings'
 }
 
 function routeOf(hash: string): Route | null {
@@ -397,6 +412,15 @@ function routeOf(hash: string): Route | null {
         featureId === undefined || name === undefined
           ? null
           : { featureId: decodeURIComponent(featureId), name: decodeURIComponent(name) },
+    }
+  }
+  const fresh = NEW_ROUTE.exec(hash)
+  if (fresh !== null) {
+    const [, artifact, featureId] = fresh
+    return {
+      kind: 'new',
+      artifact: artifact as NewKind,
+      featureId: featureId === undefined ? null : decodeURIComponent(featureId),
     }
   }
   if (RUNS_ROUTE.test(hash)) return { kind: 'runs' }

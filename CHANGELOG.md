@@ -11,6 +11,26 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Maestro starts a prototype, an architecture or a plan from the Features
+  page.** Beside **New feature**, the page now has **New Prototype**, **New
+  Architecture Plan** and **New Development Plan**, and every feature card
+  has the same three for its own feature. Each opens a start form: pick the
+  agent, optionally a spec, tick other artifacts in the project (specs,
+  prototypes, architectures and plans, grouped by feature) as references, and
+  type a prompt. From a card, the feature's spec and its other artifacts are
+  already there. The spec's own agreed architecture and prototype are the
+  session's inputs, as they are from **Generate plan**; everything else ticked
+  reaches the agent as reference material for its interview. An action the
+  project cannot start (no skill, prototyping off or not set up) is shown
+  disabled with the reason. A plan or architecture started with **no spec**
+  makes a new feature folder from the prompt: `plan-feature` and
+  `plan-architecture` gain a *Hosted without a spec* section, and an
+  architecture's `inputs.spec` is now optional in `architecture.v1`. The
+  create request (`POST /api/authoring`) takes `references` (repo-relative
+  paths inside the plans or prototypes directory, 24 at most, refused
+  `reference_missing` otherwise), and `GET /api/authoring/references` lists
+  what can be one.
+
 - **Maestro's run coordinator decides a question nobody answers.** An
   agent's question left to a person now waits `--decide-after` (default 30
   minutes; `off` waits for a person as before), and then the coordinator is
