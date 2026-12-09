@@ -53,6 +53,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `reference_missing` otherwise), and `GET /api/authoring/references` lists
   what can be one.
 
+- **Maestro's run coordinator decides a question nobody answers.** An
+  agent's question left to a person now waits `--decide-after` (default 30
+  minutes; `off` waits for a person as before), and then the coordinator is
+  woken to decide it. A question whose answer acts outside the repository
+  (production, real data, an account, credentials, money) still waits for a
+  person. `run` and `ui` take the flag, a resume keeps it, and the UI's
+  **Start run** confirm step sets it per run. The coordinator's answers are
+  listed on the plan's pull request, as before.
+
 - **New `before_review` chore timing in `workflow.v1`, and a `check` state in
   `standard-phase`.** A chore with `"when": "before_review"` runs once the
   phase's gates are green and before its review, so the review judges what it
@@ -68,12 +77,14 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `dev-desk-check` browser pass on the phases that change what a user sees —
   without restating the run-wide list on each of them. Additive; maestro
   validates the ids like `chores`, and the coordinator may not drop one.
+
 - **Two new foundation skills for browser QA: `dev-desk-check` (default-on for
   projects with a frontend) and `qa-review` (opt-in).** Every QA path in this package was Playwright-shaped:
   `create-qa-use-cases` generates a human checklist that nothing executes, and
   `run_options.run_e2e` defaults off because the suite is slow. These two drive
   a real browser through the app as a user, judge what renders, and produce
   evidence someone who wasn't there can trust.
+
   `dev-desk-check` is the engineer path: it takes a plan from the branch diff (vs
   the PR's real base, resolved per `project.code_host` — "no PR" and "the CLI
   failed" are different answers, and only the first falls back to the default
@@ -85,6 +96,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `vinta-derive-skills/resources/dev-desk-check-template.md`. It hand-rolls no
   browser tooling: with no browser skill or MCP in the harness it says so and
   stops.
+
   `qa-review` is the portable path for product managers and designers: the same
   walk and the same report shape with git, diffs, dev servers, service probes,
   PR edits and database access stripped out. It renders **self-contained** — no
@@ -94,10 +106,12 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   blocked); the QA use-cases doc deliberately is not, because a snapshot of a
   checklist the repo keeps updating is worse than no snapshot. From
   `vinta-derive-skills/resources/qa-review-template.md`.
+
 - **New `foundation_skills` enum entries `dev-desk-check` and `qa-review`** in
   `schemas/vinta-ai-workflows-config.v1.schema.json`. They are **independent**
   opt-ins — a project can take the engineer path alone, the review path alone,
   or both — and both render from one shared config block.
+
 - **New `skills.dev-desk-check` config block**, read by both skills. Guard rails
   are data, not prose: `environments.<name>` carries `base_url`, optional
   `api_url` / `api_health_path`, an opt-in-by-absence `frontend_start` (no key
@@ -112,12 +126,14 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   never credentials), `feature_flags`, `design_source`, `use_cases_path`,
   `report_dir` and `escalation_contact`. Absent optional blocks strip their
   region from the rendered body rather than shipping it empty.
+
   `data_sensitivity` drives evidence handling, not just writes: `client` keeps
   screenshots in the gitignored `report_dir` and off PRs and design tools;
   `phi` additionally restricts the report and the write ledger to opaque ids
   and removes the shareable-Artifact deliverable entirely, because publishing
   to hosted storage would move records outside the managed platform's access
   controls and audit logging.
+
 - **`dev-desk-check` runs per phase by default.** `plan-feature` judges each
   phase at plan time and writes a `**Desk check**: yes — <what to walk>` /
   `no — <why>` line. A phase is marked `yes` when a user can reach its change
@@ -134,42 +150,41 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   there to authorise a write. Bootstrap now recommends `dev-desk-check` by
   default for any project with a user-facing frontend. `qa-review` stays
   opt-in.
+
 - **New `skills.dev-desk-check.local_environment`** (default `local`). Names
   the declared environment that runs on the developer's machine: the only one
   where a start command is offered, and the one phase mode walks. Projects
   whose local environment is called something else (`dev`, `docker`) no longer
   lose the per-phase run. Bootstrap asks for it with the environments.
+
 - **New `run_options.dev-desk-check.per_phase`** (default `true`). Set `false`
   to keep the skill for manual runs. Plans still carry their **Desk check**
   lines, but no chore is emitted and `implement-plan`'s Step 0 question
   defaults to no.
+
 - **New `run_options.dev-desk-check` block** — `per_phase`, `screenshots`, `scope`
   (`diff` / `use-cases` / `description`), `browser`, `dry_run`. Read by both
   skills; `qa-review` ignores what has no meaning without a checkout.
+
 - **Two new `vinta-bootstrap-ai-tools` interview questions** in the **Optional
   foundation skills** group (now ten, up from eight), plus one shared block of
   config follow-ups asked once when either skill is enabled: environments,
   per-environment write policy and data sensitivity, edge proxies, backing
   services, auth account pointers, feature-flag system, design source,
   escalation contact, and per-run defaults.
+
 - **Sixteen new `vinta-derive-skills` placeholders** (`{{QA_*}}`) documented in
   its placeholder table, plus a `qa-review`-specific **portability check** run
   before the render is saved: it greps the output for relative links and
   repo-dependent commands, because a config value spliced into a block can
   break portability even when the template is clean.
+
 - **`vinta-update-project-skills` now flags `qa-review` for re-render on a
   config change**, not only on a template change. Its body inlines facts its
   holder cannot look up, so a changed `skills.dev-desk-check` makes the shipped
   copy stale; the render carries a generation date and source commit to compare
   against.
-- **Maestro's run coordinator decides a question nobody answers.** An
-  agent's question left to a person now waits `--decide-after` (default 30
-  minutes; `off` waits for a person as before), and then the coordinator is
-  woken to decide it. A question whose answer acts outside the repository
-  (production, real data, an account, credentials, money) still waits for a
-  person. `run` and `ui` take the flag, a resume keeps it, and the UI's
-  **Start run** confirm step sets it per run. The coordinator's answers are
-  listed on the plan's pull request, as before.
+
 - **Maestro pairs with phones and tablets (SPEC §25).** `vinta-ai-maestro ui
   --announce` publishes the daemon on the local network as
   `_vinta-maestro._tcp` and binds `0.0.0.0`, and `--pair` prints a pairing QR
@@ -192,6 +207,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   notifications read `GET /api/attention`, and a notification shows what
   needs doing (the phase or feature, and the agent's question). The phone's
   own settings decide whether a locked screen shows that text.
+
 - **Maestro notifies you for everything that needs you, on every OS.** One
   attention model now decides what deserves a notification, and the OS
   channel and the browser inbox both read it, so they no longer disagree.
@@ -208,15 +224,18 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   handles, and starts announcing failed phases. Notification text is still a
   kind plus run, phase or session ids; `VINTA_AI_MAESTRO_NOTIFY_DETAIL=minimal`
   leaves the ids out.
+
 - **`vinta-ai-maestro notify --test`.** Sends one test notification and says
   what it looks like on this OS. On macOS the notifications are shown as
   "Script Editor", and stay silent until Script Editor is allowed to notify
   in System Settings; `notify --test` and `doctor` now say so.
+
 - **`vinta-ai-maestro ui` comes back on the same port.** The default port is
   now derived from the project's path, so a browser keeps its notification
   permission and inbox across restarts. A taken port moves on to the next
   few, then to an OS-assigned one. `--port 0` keeps the old behaviour, and
   `VINTA_AI_MAESTRO_UI_PORT` sets one port for every project.
+
 - **Maestro's page can be installed as an app, and its inbox hears every
   run and authoring session.** `vinta-ai-maestro ui` now serves
   `GET /api/attention` (everything waiting on you, across the project) and
@@ -229,6 +248,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   session, and the app icon shows the unread count. `ui` also mints a
   read-only attention token for those two routes, refused everywhere else;
   it is not printed, and only `ui --handshake-fd` hands it out.
+
 - **Maestro Desktop, a first build.** A new app (`packages/vinta-ai-maestro-desktop`,
   Tauri, not yet signed or published) that keeps your projects in one list, starts one
   `vinta-ai-maestro ui` per open project on the Node it bundles, and shows each project's
@@ -241,6 +261,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CLIs and version managers work as they do in a terminal, and checks each project
   before opening it. Closing a project or quitting leaves runs going; a closed
   project's runs notify by themselves.
+
 - **Maestro's page starts at Features.** The bar has two sections, Features and
   Settings, each with an icon, and a line under the current one. Features lists every
   folder under `ai-plans/`, newest first, with links to its spec and other Markdown
@@ -248,6 +269,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one is going, and the authoring sessions still working on it. **New feature** and
   **All runs** are its actions; the runs, plans and editor lists keep their addresses.
   The daemon log is the **Logs** tab of Settings.
+
 - **Set up a project from maestro's page.** A project with no foundation skills is
   offered **Set up this project** on the New feature page (Features' **New feature**),
   in maestro's `ui` and in Maestro Desktop. An agent runs `vinta-bootstrap-ai-tools` as
@@ -259,6 +281,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   writes only once you confirm. A `ui` started from a terminal prints
   `npx vinta-ai-workflows install` instead, and never runs it. The bootstrap skill
   gained a *Hosted by maestro* section.
+
 - **The bootstrap interview runs in rounds, like the spec, architecture and plan
   interviews.** `vinta-bootstrap-ai-tools` now asks where to hold it (in the browser,
   through `vinta-ai-maestro interview`, or in chat; always the browser when maestro hosts
@@ -269,6 +292,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   including every file it will touch outside the AI tooling, and writes
   `.vinta-ai-workflows.yaml` only after you confirm it. The skill ships an example round
   and an example read-back.
+
 - **Maestro Desktop: WSL and remote projects.** On Windows, a folder added through
   `\\wsl.localhost\<distro>\…` runs maestro inside that distro, on a Linux runtime the
   installer carries, so its git, toolchain and agent CLIs are the distro's. A project
@@ -279,27 +303,32 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   takes the project's Linux path. Closing a WSL project that still has runs going
   warns that WSL may stop the idle distro and those runs with it, unless
   `.wslconfig` turns idle shutdown off.
+
 - **Open a project in your browser, without the token in the URL.** Maestro Desktop's
   **Open in browser** asks the project's `ui` for a one-time link (`/open/<ticket>`,
   good once and for a minute), so the address that reaches the browser and its
   history carries no token. The tab keeps the token in its own `sessionStorage`.
+
 - **Prototypes open in Maestro Desktop.** **Open prototype** on a session page now
   opens prototype-lab's viewer in a window of the app, one per project, instead of
   the browser. The app keeps a link in the app only when the project's `ui` reports
   it as the loopback server of a prototype session still going; every other link
   out of the page or the viewer still opens in the browser. The viewer's window
   gets no token and no app commands.
+
 - **The prototype viewer follows maestro's theme.** **Open prototype** and the
   agent's links into the viewer now pass the page's theme (`?theme=light`, `dark`
   or `system`), so the viewer's chrome matches maestro's in the browser and in
   Maestro Desktop. The prototype's screens keep the project's own look. This needs
   `vinta-prototype-lab` 0.6.2 or later; an older viewer ignores the parameter.
   maestro and `vinta-ai-maestro-tab` now develop against 0.6.2.
+
 - **`vinta-ai-maestro-tab`, the Maestro tab as its own package.** A project that
   prototypes now installs `vinta-prototype-lab` and `vinta-ai-maestro-tab`, a small
   React package with no native modules, instead of `vinta-ai-maestro`:
   `import { maestroTabs } from 'vinta-ai-maestro-tab'`. It is released with
   maestro, at the same version. The bootstrap and setup skills now ask for it.
+
 - **Maestro Desktop installers from every release.** The release tag that
   publishes the npm packages also builds Maestro Desktop for macOS (Apple
   silicon and Intel), Windows and Linux, at the same version, into a draft
@@ -307,6 +336,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   accounts and keys are added; until then the installers are unsigned and for
   testing. A build with updates installs one only when you choose to restart
   into it, from Settings.
+
 - **What maestro gives Maestro Desktop.** `ui --handshake-fd <n>` hands the page's URL
   and both tokens to the process that started `ui`, as one JSON line, and prints the URL
   without its token; `n` may be 1 when stdout is a pipe. `ui --notify off` turns off
@@ -317,6 +347,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a project rendered before this warns until its skills are re-rendered. A run job stays
   quiet while Maestro Desktop has its project open (`~/.vinta-ai-maestro/notifier.json`,
   pid and paths only).
+
 - **Maestro checks that every Mermaid diagram an agent writes will draw.**
   When a hosted session claims an interview round, a spec, a plan or an
   architecture is ready, maestro parses each diagram in it with the same
@@ -330,6 +361,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runtime dependency of `vinta-ai-maestro`, pinned to the exact version the
   page is built with: with a version range, a project could install a newer
   Mermaid that passes a diagram the page then fails to draw.
+
 - **`plan-architecture`, an optional step between the spec and the plan.**
   A new opt-in foundation skill (`foundation_skills.plan-architecture`;
   the bootstrap asks, and recommends it when `interview-ui` is on). It
@@ -376,6 +408,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   architecture, a section, an item or a diagram. The handover keeps its
   id under `architecture_id`, the key the file itself uses. Plan reviews
   and their handovers are unchanged.
+
 - **`commands.typecheck` in `.vinta-ai-workflows.yaml`.** The type-check
   command, for projects where it differs from `commands.build`.
   `vinta-ai-maestro` runs it for `typecheck` gates and hands it to agents as
@@ -587,6 +620,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Each round is committed on the wave branch, and the wave gates run again. You
   are asked only when the rounds run out or a round changes nothing, and the
   question now says how many rounds were tried.
+
 - **Maestro's wave check runs a narrowed gate after the gates its phase
   declares before it.** Under `gate_scope: scoped`, a merged wave re-ran in
   full only the gates its phases had run narrowed, usually `test` alone, in an
@@ -636,6 +670,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a risk or a diagram, reporting an id "the architecture does not have" when it
   did. Any id the architecture defines is now accepted, and an id it does not
   define still fails.
+
 - **A second `vinta-ai-maestro ui` no longer cuts the first one's sessions
   short.** A `ui` hosts the project's authoring sessions, and on startup it
   marks every session recorded mid-turn as interrupted, on the assumption
