@@ -197,8 +197,8 @@ importers:
         specifier: workspace:*
         version: link:../design-system
       vinta-prototype-lab:
-        specifier: ^0.6.2
-        version: 0.6.2(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(jiti@2.7.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(terser@5.51.4)(yaml@2.9.0)
+        specifier: ^0.6.3
+        version: 0.6.3(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(jiti@2.7.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(terser@5.51.4)(yaml@2.9.0)
       vinta-state-machine-editor:
         specifier: ^0.11.0
         version: 0.11.0
@@ -263,94 +263,6 @@ importers:
       vite:
         specifier: ^8.2.2
         version: 8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)
-      vitest:
-        specifier: ^5.0.0
-        version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
-
-  packages/vinta-ai-maestro-tab:
-    devDependencies:
-      '@testing-library/dom':
-        specifier: ^10.4.1
-        version: 10.4.1
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@types/node':
-        specifier: ^22.20.2
-        version: 22.20.2
-      '@types/react':
-        specifier: ^19.3.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.3.0
-        version: 19.3.0(@types/react@19.3.0)
-      '@vitejs/plugin-react':
-        specifier: ^6.1.1
-        version: 6.1.1(babel-plugin-react-compiler@1.0.0)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
-      jsdom:
-        specifier: ^30.0.1
-        version: 30.0.1
-      react:
-        specifier: ^19.3.0
-        version: 19.3.0
-      react-dom:
-        specifier: ^19.3.0
-        version: 19.3.0(react@19.3.0)
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vinta-prototype-lab:
-        specifier: ^0.6.2
-        version: 0.6.2(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(jiti@2.7.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(terser@5.51.4)(yaml@2.9.0)
-      vite:
-        specifier: ^8.2.2
-        version: 8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)
-      vitest:
-        specifier: ^5.0.0
-        version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-
-  packages/vinta-dag-editor:
-    devDependencies:
-      '@biomejs/biome':
-        specifier: ^2.5.12
-        version: 2.5.12
-      '@types/jsdom':
-        specifier: ^30.0.0
-        version: 30.0.0
-      jsdom:
-        specifier: ^30.0.1
-        version: 30.0.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vite:
-        specifier: ^8.2.2
-        version: 8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)
-      vitest:
-        specifier: ^5.0.0
-        version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
-
-  packages/vinta-e2e:
-    dependencies:
-      playwright:
-        specifier: 1.64.0
-        version: 1.64.0
-    devDependencies:
-      '@biomejs/biome':
-        specifier: ^2.5.12
-        version: 2.5.12
-      '@types/node':
-        specifier: ^22.20.2
-        version: 22.20.2
-      jsdom:
-        specifier: ^30.0.1
-        version: 30.0.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.0.0
         version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
@@ -439,6 +351,94 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+
+  packages/vinta-ai-maestro-tab:
+    devDependencies:
+      '@testing-library/dom':
+        specifier: ^10.4.1
+        version: 10.4.1
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@types/node':
+        specifier: ^22.20.2
+        version: 22.20.2
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitejs/plugin-react':
+        specifier: ^6.1.1
+        version: 6.1.1(babel-plugin-react-compiler@1.0.0)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
+      jsdom:
+        specifier: ^30.0.1
+        version: 30.0.1
+      react:
+        specifier: ^19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.3.0
+        version: 19.3.0(react@19.3.0)
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vinta-prototype-lab:
+        specifier: ^0.6.3
+        version: 0.6.3(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(jiti@2.7.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(terser@5.51.4)(yaml@2.9.0)
+      vite:
+        specifier: ^8.2.2
+        version: 8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)
+      vitest:
+        specifier: ^5.0.0
+        version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/vinta-dag-editor:
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.5.12
+        version: 2.5.12
+      '@types/jsdom':
+        specifier: ^30.0.0
+        version: 30.0.0
+      jsdom:
+        specifier: ^30.0.1
+        version: 30.0.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.2.2
+        version: 8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)
+      vitest:
+        specifier: ^5.0.0
+        version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
+
+  packages/vinta-e2e:
+    dependencies:
+      playwright:
+        specifier: 1.64.0
+        version: 1.64.0
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.5.12
+        version: 2.5.12
+      '@types/node':
+        specifier: ^22.20.2
+        version: 22.20.2
+      jsdom:
+        specifier: ^30.0.1
+        version: 30.0.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.0
+        version: 5.0.0(@types/node@22.20.2)(jsdom@30.0.1)(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
 
 packages:
 
@@ -5395,8 +5395,8 @@ packages:
   vfile@6.0.3:
     resolution: {integrity: sha512-KzIbH/9tXat2u30jf+smMwFCsno4wHVdNmzFyL+T/L3UGqqk6JKfVqOFOZEpZSHADH1k40ab6NUIXZq422ov3Q==}
 
-  vinta-prototype-lab@0.6.2:
-    resolution: {integrity: sha512-73JeGsPEtTPaW+BAr/hJ7RIcGPxQgcvGZO6AFiFvyKlAG7uPr7rzROnfnwKGvwmdqj/KJKQ82Dz/tpUtsHOJcQ==}
+  vinta-prototype-lab@0.6.3:
+    resolution: {integrity: sha512-LQ2kxwr19dKT6TCqrgfagPXHvDfuuY+IkzmTli5KKd+D6lgdSLGb+5azx4Y/zpwJImusDNHiLyseTIUN9npaUw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -11382,7 +11382,7 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  vinta-prototype-lab@0.6.2(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(jiti@2.7.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(terser@5.51.4)(yaml@2.9.0):
+  vinta-prototype-lab@0.6.3(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(jiti@2.7.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(terser@5.51.4)(yaml@2.9.0):
     dependencies:
       '@babel/parser': 7.29.17
       '@tailwindcss/vite': 4.3.3(vite@8.2.2(@types/node@22.20.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
