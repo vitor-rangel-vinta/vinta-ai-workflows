@@ -3,7 +3,7 @@
  * types inferred from them.
  *
  * **Imports nothing but `zod`, on purpose.** The companion app
- * (`packages/vinta-maestro-app`) imports this module type-only, through a
+ * (`packages/vinta-ai-maestro-mobile-app`) imports this module type-only, through a
  * relative path, to compile against the same contract the daemon answers
  * with. Anything Node-only here would reach a React Native bundle the first
  * time someone turned one of those imports into a value import.

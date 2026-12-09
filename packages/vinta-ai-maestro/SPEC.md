@@ -1790,7 +1790,7 @@ The panel sits on the session page of every stage with files, under the stage's 
 
 ## 25. Devices: discovery and pairing
 
-The companion app (`packages/vinta-maestro-app`, React Native) does on a phone or tablet what the page does with agents: it watches runs, answers questions and gates, steers phases, reviews and approves. It reaches a `ui` over the network, so it needs three things the browser gets for free from the URL it was handed: a way to find the `ui`, a way to tell it apart from an impostor, and a credential of its own that can be taken away without restarting anything.
+The companion app (`packages/vinta-ai-maestro-mobile-app`, React Native) does on a phone or tablet what the page does with agents: it watches runs, answers questions and gates, steers phases, reviews and approves. It reaches a `ui` over the network, so it needs three things the browser gets for free from the URL it was handed: a way to find the `ui`, a way to tell it apart from an impostor, and a credential of its own that can be taken away without restarting anything.
 
 ### 25.1 Discovery
 
