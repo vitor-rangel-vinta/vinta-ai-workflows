@@ -64,6 +64,14 @@ export const AuthoringRecordSchema = z.strictObject({
     spec: z.string().optional(),
     prototype: z.string().optional(),
     architecture: z.string().optional(),
+    /**
+     * Reference material the person picked for the interview, or that a
+     * feature card brought along: specs, plans and architectures inside the
+     * plans directory, prototype folders inside the prototypes directory.
+     * Read, never followed: none of them binds the session the way the three
+     * above do.
+     */
+    references: z.array(z.string()).optional(),
   }),
   /** Repo-relative paths the last checked `DONE` listed. */
   artifacts: z.array(z.string()),
@@ -105,6 +113,29 @@ export type AuthoringRecord = z.infer<typeof AuthoringRecordSchema>
 /** Longest feature prompt the page accepts. A spec's worth of context, not a codebase. */
 export const MAX_PROMPT_CHARS = 20_000
 
+/** Most references one session takes. More is a search, not a reading list. */
+export const MAX_REFERENCES = 24
+
+/** The skills a reference list goes to: the three the Features page starts. */
+export const REFERENCE_SKILLS: readonly AuthoringSkill[] = ['plan-feature', 'plan-architecture', 'build-prototype']
+
+/**
+ * A repo-relative path as the page sends one: forward slashes, no absolute
+ * root, no `..`. The daemon still resolves it and checks where it lands.
+ */
+export const RepoRelativePath = z
+  .string()
+  .min(1)
+  .max(1000)
+  .refine(
+    (path) =>
+      !path.startsWith('/') &&
+      !path.includes('\\') &&
+      !/^[A-Za-z]:/.test(path) &&
+      !path.split('/').some((segment) => segment === '..' || segment === ''),
+    { message: 'A repo-relative path, with forward slashes and no ..' },
+  )
+
 /** Longest operator message. */
 export const MAX_MESSAGE_CHARS = 8_000
 
@@ -114,10 +145,6 @@ const AgentChoice = {
   effort: z.enum(EFFORT_LEVELS).nullable().default(null),
 }
 
-/**
- * A spec session needs the person's words; a plan session needs the spec, and
- * its prompt is optional notes on top of it.
- */
 /**
  * §21.6: the `vinta-ai-workflows install --tool` values the page offers when
  * this `ui` can run the install itself (`setup.installer`).
@@ -150,20 +177,32 @@ export const CreateSessionRequestSchema = z
     prototype: z.string().min(1).max(1000).optional(),
     /** A plan session's approved `.architecture.json` (§23.4), inside the plans directory. */
     architecture: z.string().min(1).max(1000).optional(),
+    /**
+     * Reference material for the interview (§21.1): a plan, architecture or
+     * prototype session's only. Repo-relative, inside the plans or the
+     * prototypes directory.
+     */
+    references: z.array(RepoRelativePath).max(MAX_REFERENCES).optional(),
     origin: z.string().regex(SESSION_ID).optional(),
   })
   .superRefine((request, context) => {
     if (request.skill === 'create-spec' && request.prompt.trim() === '') {
       context.addIssue({ code: 'custom', path: ['prompt'], message: 'A spec session needs the feature prompt' })
     }
-    if (request.skill === 'plan-feature' && request.spec === undefined) {
-      context.addIssue({ code: 'custom', path: ['spec'], message: 'A plan session needs the spec it plans' })
+    // A plan, architecture or prototype works from a spec, or from the person's
+    // words, the references they picked, or an agreed prototype or architecture
+    // when there is none (§21.3).
+    const grounded =
+      request.spec !== undefined ||
+      request.prototype !== undefined ||
+      request.architecture !== undefined ||
+      request.prompt.trim() !== '' ||
+      (request.references?.length ?? 0) > 0
+    if (REFERENCE_SKILLS.includes(request.skill) && !grounded) {
+      context.addIssue({ code: 'custom', path: ['prompt'], message: 'Give a spec, a prompt or a reference to work from' })
     }
-    if (request.skill === 'plan-architecture' && request.spec === undefined) {
-      context.addIssue({ code: 'custom', path: ['spec'], message: 'An architecture session needs the spec it designs' })
-    }
-    if (request.skill === 'build-prototype' && request.spec === undefined) {
-      context.addIssue({ code: 'custom', path: ['spec'], message: 'A prototype session needs the spec it shows' })
+    if (request.references !== undefined && !REFERENCE_SKILLS.includes(request.skill)) {
+      context.addIssue({ code: 'custom', path: ['references'], message: 'Only a plan, architecture or prototype session takes references' })
     }
     if (request.skill === 'vinta-bootstrap-ai-tools' && request.spec !== undefined) {
       context.addIssue({ code: 'custom', path: ['spec'], message: 'A bootstrap session works from no spec' })
@@ -251,3 +290,28 @@ export const AuthoringDetailSchema = z.strictObject({
 export type AuthoringDetail = z.infer<typeof AuthoringDetailSchema>
 
 export const SessionResponseSchema = z.strictObject({ session: AuthoringRecordSchema })
+
+/** What a reference can be (§10's New Prototype, New Architecture Plan and New Development Plan). */
+export const REFERENCE_KINDS = ['spec', 'prototype', 'architecture', 'plan'] as const
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number]
+
+/**
+ * One artifact a session can take as a reference, as `GET
+ * /api/authoring/references` lists it. Titles come from the file's first
+ * heading (an architecture's `title`, a prototype's front matter), so the
+ * picker can name them; nothing else of the file is sent.
+ */
+export const ReferenceSchema = z.strictObject({
+  kind: z.enum(REFERENCE_KINDS),
+  /** Repo-relative: a file under the plans directory, or a prototype's folder. */
+  path: z.string(),
+  /** The feature folder it belongs to, or null (a flat legacy file, a prototype from no spec). */
+  feature: z.string().nullable(),
+  title: z.string().nullable(),
+  /** An architecture whose document says `agreed`; a prototype whose `prototype.md` says `Agreed`. */
+  agreed: z.boolean(),
+})
+export type Reference = z.infer<typeof ReferenceSchema>
+
+export const ReferencesResponseSchema = z.strictObject({ references: z.array(ReferenceSchema) })
+export type ReferencesResponse = z.infer<typeof ReferencesResponseSchema>

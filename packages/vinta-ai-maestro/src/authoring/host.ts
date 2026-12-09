@@ -105,6 +105,8 @@ import {
 } from './record.ts'
 import { authoringAttention, reasonOf } from '../attention/attention.ts'
 import type { AttentionSink } from '../attention/sink.ts'
+import { checkReferences, listReferences } from './references.ts'
+import type { Reference } from './wire.ts'
 import { outOfScope, ownDirsWithin, snapshot as gitSnapshot, type Snapshot } from './scope.ts'
 import {
   appendChat,
@@ -189,6 +191,8 @@ export interface CreateInput {
   readonly prototype?: string
   /** Repo-relative: a plan session's approved `.architecture.json` (§23.4). */
   readonly architecture?: string
+  /** Repo-relative reference material for the interview (§21.1), checked by `checkReferences`. */
+  readonly references?: readonly string[]
   readonly origin?: string
 }
 
@@ -219,6 +223,7 @@ export type HostRefusal =
   | 'prototype_tab_missing'
   | 'prototyping_disabled'
   | 'prototype_missing'
+  | 'reference_missing'
   | 'not_prototype'
   | 'server_failed'
 
@@ -382,6 +387,14 @@ export class AuthoringHost {
     return prototypesDirOf(this.#options.repoDir)
   }
 
+  /** What a session can take as a reference (§21.1), for the Features page's start forms. */
+  references(): Reference[] {
+    return listReferences(
+      { repoDir: this.#options.repoDir, plansDir: this.plansDir(), prototypesDir: this.prototypesDir() },
+      this.list(),
+    )
+  }
+
   /** Whether the project has prototype-lab's skill in one of §22.2's places. */
   hasPrototypeSkill(): boolean {
     return prototypeSkillFile(this.#options.repoDir) !== null
@@ -426,8 +439,19 @@ export class AuthoringHost {
     if (input.architecture !== undefined && !this.#isArchitecture(input.architecture)) {
       return { ok: false, code: 'architecture_missing' }
     }
+    let references: string[] = []
+    if (input.references !== undefined) {
+      const checked = checkReferences(
+        { repoDir, plansDir: this.plansDir(), prototypesDir: this.prototypesDir() },
+        input.references,
+      )
+      if (checked === null) return { ok: false, code: 'reference_missing' }
+      // What the session already works from is not reference material too.
+      const bound = new Set([input.spec, input.prototype, input.architecture])
+      references = checked.filter((path) => !bound.has(path))
+    }
 
-    return { ok: true, value: this.#start(input, null) }
+    return { ok: true, value: this.#start({ ...input, references }, null) }
   }
 
   /**
@@ -497,6 +521,7 @@ export class AuthoringHost {
         ...(input.spec === undefined ? {} : { spec: input.spec }),
         ...(input.prototype === undefined ? {} : { prototype: input.prototype }),
         ...(input.architecture === undefined ? {} : { architecture: input.architecture }),
+        ...(input.references === undefined || input.references.length === 0 ? {} : { references: [...input.references] }),
       },
       artifacts: [],
       origin: input.origin ?? null,
@@ -518,7 +543,13 @@ export class AuthoringHost {
       appendTranscript(storeRoot, id, { type: 'user_message', text: input.prompt, by: { role: OPERATOR_ROLE } })
     }
     if (review !== null) this.#reviewStore(review).claim(id, now.toISOString())
-    this.#log.info('authoring.created', { session: id, skill: input.skill, harness: input.harness, review: review !== null })
+    this.#log.info('authoring.created', {
+      session: id,
+      skill: input.skill,
+      harness: input.harness,
+      review: review !== null,
+      references: input.references?.length ?? 0,
+    })
     this.#enqueue(id, { kind: 'first' })
     return record
   }

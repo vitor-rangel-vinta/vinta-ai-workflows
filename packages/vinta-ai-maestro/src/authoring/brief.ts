@@ -111,6 +111,47 @@ function hostedContract(record: AuthoringRecord, context: BriefContext): string[
   ]
 }
 
+/**
+ * The material the person pointed at (§21.1). Read before the interview, and
+ * never followed the way a spec, a prototype or an architecture input is.
+ */
+export function referencesOf(record: AuthoringRecord): string[] {
+  const references = record.inputs.references ?? []
+  if (references.length === 0) return []
+  return [
+    '',
+    '**Reference material for your interview.** The person pointed at these. Read each before your',
+    'first round: what they settle is not asked again, and a round may ask how they bear on this',
+    'work. They are read-only here, and none of them is this session’s spec.',
+    '',
+    ...references.map((path) => `- \`${path}\``),
+  ]
+}
+
+/**
+ * A plan or architecture session with no spec (§21.3): the person's words and
+ * the references stand in for one, and the session makes the feature's folder.
+ */
+function withoutSpec(record: AuthoringRecord, context: BriefContext): string[] {
+  const what = record.skill === 'plan-architecture' ? 'architecture' : 'plan'
+  const from =
+    (record.inputs.references?.length ?? 0) === 0
+      ? record.prompt.trim() === ''
+        ? 'the inputs above'
+        : 'their own words below'
+      : record.prompt.trim() === ''
+        ? 'the references above'
+        : 'their own words below and the references above'
+  return [
+    '',
+    `**There is no spec.** The person started this ${what} from ${from}.`,
+    `Follow the skill's "Hosted without a spec" section. In short: make the feature's folder,`,
+    `\`${context.plansDir}/<yyyy-mm-dd>-<feature-kebab>/\`, and write the ${what} there; ask in your first`,
+    'round what a spec would have settled (the goal, who it is for, what is in and out of scope, how',
+    'to tell it works), and leave the spec out of the document’s inputs. Do not write a spec.',
+  ]
+}
+
 function inputsOf(record: AuthoringRecord, context: BriefContext): string[] {
   const { spec, prototype, architecture } = record.inputs
   const designing = record.skill === 'plan-architecture'
@@ -150,6 +191,8 @@ function inputsOf(record: AuthoringRecord, context: BriefContext): string[] {
           'every component it marks `new`, `changed` or `removed` is built by some phase, which maestro',
           'checks at `DONE`; its `build_order` seeds the waves. It is read-only here.',
         ]),
+    ...referencesOf(record),
+    ...(spec === undefined && (record.skill === 'plan-feature' || designing) ? withoutSpec(record, context) : []),
     ...(designing && context.schemasDir !== undefined
       ? [
           '',
@@ -379,10 +422,12 @@ export function prototypeBrief(record: AuthoringRecord, context: BriefContext, c
     'rounds and your final message. Read the "Hosted by maestro" section of',
     '`ai-tools/skills/interview-ui/SKILL.md` and follow it for the rounds and the status blocks.',
     '',
-    ...(record.inputs.spec === undefined ? [] : [`- The spec this prototype shows is \`${record.inputs.spec}\`. Read it first.`]),
+    ...(record.inputs.spec === undefined
+      ? ['- There is no spec: the person’s notes and the references below say what to show. Read them first.']
+      : [`- The spec this prototype shows is \`${record.inputs.spec}\`. Read it first.`]),
     `- Step 1, "Ask before building", is a round, not a message. Write \`rounds/round-NN.json\` in`,
-    `  \`${record.interview_dir}\` with only what the spec leaves open, and end the turn with`,
-    '  `status: AWAITING_ANSWERS` and `round: NN`. When the spec answers all of it, skip the round.',
+    `  \`${record.interview_dir}\` with only what ${record.inputs.spec === undefined ? 'they leave' : 'the spec leaves'} open, and end the turn with`,
+    `  \`status: AWAITING_ANSWERS\` and \`round: NN\`. When ${record.inputs.spec === undefined ? 'they answer' : 'the spec answers'} all of it, skip the round.`,
     '  Do not run `vinta-ai-maestro interview start`, `wait` or `stop`: the page is already open.',
     '- Step 0: if `vinta-prototype-lab` is not installed, install nothing. End the turn with',
     '  `status: BLOCKED` and a one-line `reason:`.',
@@ -398,6 +443,7 @@ export function prototypeBrief(record: AuthoringRecord, context: BriefContext, c
     '  building the prototype with `prototype-lab build`, then opens it for the person.',
     '- After that the person reviews the prototype in its viewer and messages you from its Maestro',
     '  tab. Each of those turns ends with your reply, then `status: AWAITING_FEEDBACK`.',
+    ...referencesOf(record),
     ...(cold
       ? [
           '',

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Plan Feature
 
-Every feature has a folder, `ai-plans/YYYY-MM-DD-feature-name/` — below, `{FOLDER}` is its name and `{DATE}` its date. [create-spec](../create-spec/SKILL.md) creates it with the spec; the plan goes in the same folder as `{DATE}-FEATURE_NAME_PLAN.md` (uppercase + underscores). `..._SPEC.md` sibling exists → **read first**. An `{FOLDER}.architecture.json` there → **read it too** (see "When an architecture is given"). Plan translates spec into phased delivery, doesn't re-derive requirements. No spec? Point at [create-spec](../create-spec/SKILL.md) first; plan without spec = plausible-sounding but unverified. Every file in the folder keeps the full `YYYY-MM-DD-…` stem, so a file copied out of it still says which feature it is. A plan from before feature folders sits flat in `ai-plans/`; amend it in place, don't move it.
+Every feature has a folder, `ai-plans/YYYY-MM-DD-feature-name/` — below, `{FOLDER}` is its name and `{DATE}` its date. [create-spec](../create-spec/SKILL.md) creates it with the spec; the plan goes in the same folder as `{DATE}-FEATURE_NAME_PLAN.md` (uppercase + underscores). `..._SPEC.md` sibling exists → **read first**. An `{FOLDER}.architecture.json` there → **read it too** (see "When an architecture is given"). Plan translates spec into phased delivery, doesn't re-derive requirements. No spec? Point at [create-spec](../create-spec/SKILL.md) first; plan without spec = plausible-sounding but unverified. The one exception: maestro hosts you and its first message says there is no spec (see "Hosted without a spec"). Every file in the folder keeps the full `YYYY-MM-DD-…` stem, so a file copied out of it still says which feature it is. A plan from before feature folders sits flat in `ai-plans/`; amend it in place, don't move it.
 
 Every plan ships **two** files: the markdown above, and its executable sibling `ai-plans/{FOLDER}/{FOLDER}.workflow.json` — same folder, same date prefix, the same phase graph in the form an orchestrator runs. See "Emit the executable workflow". Written every time; never gated on a question.
 
@@ -50,6 +50,15 @@ With an architecture:
 - **The data model is the migration plan.** Each entity and field the architecture marks `new` or `changed` is in **Data Model Changes**, and each `migrations` entry is a phase's Changes. One marked `reversible: false` gets a **Risk & Rollout Notes** line.
 - **Ids, never paraphrase.** The **Architecture** line names ids in backticks: components first, then any decisions (`AD<n>`), flows or entities the phase follows. Maestro checks the lines. A hosted `DONE` fails when a component to build appears on no line, or when a line names an id the architecture does not have.
 - **The architecture is read-only.** Do not edit it while planning. If the plan needs a different structure, that is an Open Question for the person, who changes the architecture in its own review.
+
+## Hosted without a spec
+
+Maestro's Features page can start a plan from the person's own words, with references they picked, and no spec. Its first message then says **There is no spec**. Only then, plan without one:
+
+- **Make the folder.** Name it `{DATE}-{feature-kebab}` from today's date and the feature the person described, under the plans directory, and write the plan and its workflow there. Check the name is not taken; never write into another feature's folder.
+- **Ask what a spec would have settled.** Step 0's first round covers the problem and who it is for, what is in and out of scope, and how to tell it works (groups A and B below), before the plan's own decisions. The answers go in **Goals** and **Guiding Decisions**.
+- **Read the references first.** They are other features' specs, plans, architectures and prototypes. What they settle is not asked again; they bind nothing.
+- **Write no spec.** Nothing in the plan or its workflow names one: context refs point at the plan's own sections and the references.
 
 ## Step 0 — Interrogate before drafting (NON-NEGOTIABLE)
 

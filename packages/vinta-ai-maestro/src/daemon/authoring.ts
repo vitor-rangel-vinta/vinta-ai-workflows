@@ -33,6 +33,7 @@ import {
   type InstallResult,
   InstallRequestSchema,
   MessageRequestSchema,
+  type ReferencesResponse,
 } from '../authoring/wire.ts'
 import { runInstall } from '../authoring/install.ts'
 import { PROTOCOL_HEADER, PROTOTYPE_PROTOCOL, PrototypeMessageRequestSchema, TAB_PACKAGE } from '../authoring/prototype-wire.ts'
@@ -121,6 +122,7 @@ const REFUSAL_STATUS: Record<HostRefusal, 404 | 409> = {
   prototype_tab_missing: 409,
   prototyping_disabled: 409,
   prototype_missing: 404,
+  reference_missing: 404,
   not_prototype: 409,
   server_failed: 409,
 }
@@ -204,6 +206,13 @@ export function registerAuthoringRoutes(app: Hono, options: AuthoringRoutesOptio
   })
 
   /**
+   * What a new prototype, architecture or plan can take as reference material
+   * (§21.1): paths and titles, never a file's text. Ahead of `/:id`, whose
+   * session-id rule would refuse the name anyway.
+   */
+  app.get('/api/authoring/references', (c) => c.json({ references: host.references() } satisfies ReferencesResponse))
+
+  /**
    * §21.6's install step, when this `ui` has the CLI: a dry run, then the
    * install the person confirmed after reading it. Refused once the skill is
    * found, so nothing is installed over a project that already has it.
@@ -224,12 +233,13 @@ export function registerAuthoringRoutes(app: Hono, options: AuthoringRoutesOptio
     const body = await readJson(c)
     const parsed = CreateSessionRequestSchema.safeParse(body)
     if (!parsed.success) return fail(c, 400, 'invalid_request')
-    const { spec, prototype, architecture, origin, ...rest } = parsed.data
+    const { spec, prototype, architecture, references, origin, ...rest } = parsed.data
     const made = host.create({
       ...rest,
       ...(spec === undefined ? {} : { spec }),
       ...(prototype === undefined ? {} : { prototype }),
       ...(architecture === undefined ? {} : { architecture }),
+      ...(references === undefined ? {} : { references }),
       ...(origin === undefined ? {} : { origin }),
     })
     if (!made.ok) return fail(c, REFUSAL_STATUS[made.code], made.code)

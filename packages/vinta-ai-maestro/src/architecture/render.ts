@@ -55,7 +55,9 @@ export function renderArchitecture(doc: Architecture): string {
   }
 
   const out: string[] = [GENERATED, '', `# ${doc.title}`, '']
-  out.push(`**Status:** ${doc.status === 'agreed' ? 'Agreed' : 'Draft'} · **Spec:** \`${doc.inputs.spec}\``)
+  out.push(
+    `**Status:** ${doc.status === 'agreed' ? 'Agreed' : 'Draft'} · **Spec:** ${doc.inputs.spec === undefined ? 'none' : `\`${doc.inputs.spec}\``}`,
+  )
   if (doc.inputs.prototype !== undefined) out.push(`· **Prototype:** \`${doc.inputs.prototype}/\``)
   out.push('')
 
