@@ -2855,6 +2855,33 @@ describe('vinta-ai-maestro ui, with runs as jobs', () => {
     }
   })
 
+  /**
+   * A run started from the UI sets its own `--decide-after` over the `ui`'s,
+   * and the job stores it, so the run's resumes keep it.
+   */
+  it('launches a plan with the decide-after it was submitted with, and refuses one that is not a duration', async () => {
+    const dir = gitRepo()
+    plan(dir)
+    const argvs: (readonly string[])[] = []
+    const seen: { status: number; body: any }[] = []
+
+    await serveCommand(['--repo', dir, '--decide-after', '30m'], recorder().io, {
+      launch: async (args) => {
+        argvs.push(args)
+        return { ok: false, output: '' }
+      },
+      wait: async (daemon) => {
+        seen.push(await submit(daemon, { workflow: 'cli-fixture', decide_after: '2h' }))
+        seen.push(await submit(daemon, { workflow: 'cli-fixture', decide_after: 'soon' }))
+      },
+    })
+
+    const flag = (args: readonly string[] | undefined): string | undefined => args?.[args.indexOf('--decide-after') + 1]
+    expect(flag(argvs[0])).toBe('2h')
+    expect(seen[1]?.status).toBe(400)
+    expect(argvs).toHaveLength(1)
+  })
+
   it('answers 404 for a plan that is not in ai-plans/, and for one that would escape it', async () => {
     const dir = gitRepo()
     const seen: { status: number; body: any }[] = []

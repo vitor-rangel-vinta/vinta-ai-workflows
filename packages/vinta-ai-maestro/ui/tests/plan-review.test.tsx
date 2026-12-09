@@ -304,10 +304,22 @@ test('an approved, valid plan starts a run with the default flags and opens its 
   // One click asks; only the second starts hours of agents.
   click(container, '[data-action="start-run"]')
   expect(daemon?.starts).toEqual([])
-  expect(container.querySelector('[data-start-run]')?.textContent).toContain('default flags')
+  expect(container.querySelector('[data-start-run]')?.textContent).toContain('The coordinator decides')
   click(container, '[data-action="start-run-confirm"]')
   await waitFor(() => expect(daemon?.starts).toEqual([{ workflow: ID }]))
   await waitFor(() => expect(window.location.hash).toBe(`#/runs/${ID}-stub`))
+})
+
+test('the confirm step sets when the coordinator decides a question nobody answered', async () => {
+  const plans = double()
+  plans.review_ = approve(emptyReview(ID), { kind: 'human' }, '2026-10-05T10:00:00.000Z')
+  const { container } = await openReview(plans)
+  await waitFor(() => expect(container.querySelector('[data-action="start-run"]')).not.toBe(null))
+  click(container, '[data-action="start-run"]')
+  const select = container.querySelector('[data-field="decide-after"]') as HTMLSelectElement
+  fireEvent.change(select, { target: { value: '1h' } })
+  click(container, '[data-action="start-run-confirm"]')
+  await waitFor(() => expect(daemon?.starts).toEqual([{ workflow: ID, decide_after: '1h' }]))
 })
 
 test('an approved plan that does not validate offers no run', async () => {

@@ -11,6 +11,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Maestro's run coordinator decides a question nobody answers.** An
+  agent's question left to a person now waits `--decide-after` (default 30
+  minutes; `off` waits for a person as before), and then the coordinator is
+  woken to decide it. A question whose answer acts outside the repository
+  (production, real data, an account, credentials, money) still waits for a
+  person. `run` and `ui` take the flag, a resume keeps it, and the UI's
+  **Start run** confirm step sets it per run. The coordinator's answers are
+  listed on the plan's pull request, as before.
+
 - **Maestro pairs with phones and tablets (SPEC §25).** `vinta-ai-maestro ui
   --announce` publishes the daemon on the local network as
   `_vinta-maestro._tcp` and binds `0.0.0.0`, and `--pair` prints a pairing QR
@@ -594,6 +603,16 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and still lists the agent's own edits outside its scope.
 
 ### Changed
+
+- **Maestro's run coordinator decides questions about the code.** It
+  answers an agent's question about the code at once, even one the spec
+  leaves open, instead of leaving it to a person. It may now also reshape
+  the plan to match a decision under the default authority: add or remove
+  phases, change dependency edges, and change a phase's brief, name and
+  touch list. The base branch, pipelines, chores, the plan documents and
+  checks stay off limits, and a deferred phase's condition still needs
+  `--coordinator-authority full`. Everything it decides reaches you on the
+  plan's pull request before it merges.
 
 - **Maestro's interview page keeps the agent's chat in view and shows
   when the agent is working.** On a New feature session (spec, prototype,

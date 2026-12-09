@@ -409,10 +409,10 @@ describe('a coordinator amendment', () => {
   const amended = (r: Rig) => r.journal.events(RUN_ID).filter((event) => event.type === 'workflow_amended')
 
   /**
-   * What the plan builds is the operator's. The refusal names the path, so a
-   * coordinator that tried two things at once learns which one was wrong.
+   * A check is never the coordinator's to weaken. The refusal names the path,
+   * so a coordinator that tried two things at once learns which one was wrong.
    */
-  it('is refused, located, when it adds a phase or drops a gate', async () => {
+  it('is refused, located, when it drops a gate, though it may add a phase', async () => {
     const { r, adopted, base } = await amendable()
     const proposal = {
       ...base,
@@ -431,7 +431,7 @@ describe('a coordinator amendment', () => {
     expect(result.status).toBe(409)
     const body = ErrorResponseSchema.parse(result.body)
     expect(body.error).toBe('coordinator_forbidden')
-    expect(body.issues?.map((issue) => issue.path)).toEqual(expect.arrayContaining(['nodes.c', 'nodes.b.gates']))
+    expect(body.issues?.map((issue) => issue.path)).toEqual(['nodes.b.gates'])
     // Refused means nothing moved.
     expect(adopted).toEqual([])
     expect(amended(r)).toEqual([])
