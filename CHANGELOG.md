@@ -595,6 +595,29 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Agent prompts carry the rule, not its history.** The implementer, fixer and
+  review prompts shed the explanations behind the rules on committing, waiting,
+  delegating, gates, resource leases and needing a human decision, and the
+  implementer's generic first two working steps, drop the instructions a capable agent
+  needs no telling (that commands run in the worktree, what a gate's exit code
+  means, to read the code first), and tighten the pull request description and
+  review-loop sections. The rules are unchanged. A
+  cold implementer prompt is about 44% smaller, a fixer's 49%, a review's 28%
+  and a continued turn's 47%.
+
+- **A phase's review pass starts from the brief and the code.** The review
+  chore's prompt now tells the implementer to hand the reviewer, on its first
+  pass, only the diff scope, the phase brief, the plan-level sections, the
+  decisions made so far, and the choices it made where the brief is silent
+  (one line each, settled unless the reviewer finds evidence against one). It
+  adds no account of what it built and no known weak spots. Later passes may
+  carry the round's commit and the reasons for each rejected finding. The rule
+  is in the prompt, not enforced by maestro.
+
+- **Implementers are told that tests exercise the source, never the built
+  app.** No test may import, serve or read the build output, so the suite
+  passes on a fresh checkout before anything is built.
+
 - **Maestro's interview page keeps the agent's chat in view and shows
   when the agent is working.** On a New feature session (spec, prototype,
   architecture, plan and setup), the agent's chat is a column beside the

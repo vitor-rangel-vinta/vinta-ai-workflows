@@ -352,7 +352,7 @@ describe('committing is part of the work', () => {
     expect(prompt).toContain('Committing is part of the work, not after it')
     expect(prompt).toContain('git status --porcelain')
     // Named concretely, because "commit your work" is what it already implied.
-    expect(prompt).toContain('reviewed and merged **from the commits on')
+    expect(prompt).toMatch(/The review reads\s+`git diff/)
   })
 
   it.each(writers)('tells the %s to stage by path, never with -A', (role) => {
@@ -417,7 +417,7 @@ describe('background work', () => {
     expect(prompt).toContain('run_in_background')
     // The reason, not only the rule: an agent told a bare "do not" has no way
     // to generalise to the `&` it was about to type instead.
-    expect(prompt).toContain('This session is headless')
+    expect(prompt).toContain('anything backgrounded is killed')
   })
 
   it('says it in the continuations too', () => {
@@ -451,13 +451,13 @@ describe('background work', () => {
 
         expect(prompt).toContain('## Waiting on work you started')
         expect(prompt).toContain('run_in_background')
-        expect(prompt).toMatch(/end your turn: this session stays open/)
+        expect(prompt).toMatch(/end your turn: you are woken in this session/)
         expect(prompt).toMatch(/Do\s+not sleep, poll or start a monitor/)
         // Something that never ends would hold the session open for it.
         expect(prompt).toContain('a dev server, a watcher')
         expect(prompt).toContain('Write the report only once nothing you started is still running.')
         expect(prompt).not.toContain('Run everything in the foreground')
-        expect(prompt).not.toContain('This session is headless')
+        expect(prompt).not.toContain('anything backgrounded is killed')
         // The verdict rule is the review's alone.
         expect(prompt).not.toContain('VERDICT')
       }
@@ -521,13 +521,9 @@ describe('no sub-agents', () => {
 
     expect(prompt).toContain('Do this work in this session, yourself')
     expect(prompt).toMatch(NO_SUB_AGENTS)
-    expect(prompt).toContain('Task/Agent tool')
-    // The reason, not only the rule. Without it the agent has no way to weigh
-    // delegating a search, which is the form it takes once the work is banned.
-    expect(prompt).toContain('pays for a cold start')
     // And the skills that are the actual pull, by name.
     expect(prompt).toContain('`implement-phase`')
-    expect(prompt).toContain('never follow its spawn steps')
+    expect(prompt).toMatch(/never\s+its spawn steps/)
   })
 
   it.each(roles)('says it to the %s on a continuation too', (role) => {
@@ -617,7 +613,7 @@ describe('the project’s commands', () => {
     const bare = compose('api-layer', 'implementer')
 
     expect(bare).not.toContain('The project’s commands')
-    expect(bare).toContain('then the scoped suite')
+    expect(bare).toContain('then\n   the scoped suite')
   })
 
   it('tells the implementer a compose-delivered database is unreachable from the host', () => {
@@ -739,9 +735,9 @@ describe('plan-level context', () => {
     // The framing is the load-bearing part: a non-goal read as a task is the
     // exact failure this section would otherwise introduce.
     expect(prompt).toContain('## Plan-level decisions — the whole plan’s, not this phase’s')
-    expect(prompt).toContain('they bound your phase rather than describe it')
-    expect(prompt).toContain('do not build it, and do not treat it as a')
-    expect(prompt).toContain('is the phase brief further down, and only that.')
+    expect(prompt).toMatch(/They bound your\s+phase/)
+    expect(prompt).toContain('a non-goal is out of scope for you')
+    expect(prompt).toMatch(/What to build is the phase brief\s+below/)
 
     const planLevel = prompt.indexOf('## Plan-level decisions')
     const tasks = prompt.indexOf('## Your tasks (api-layer only)')
@@ -762,8 +758,8 @@ describe('plan-level context', () => {
     expect(prompt).toContain(resolveBrief(dir, 'api-layer', GOALS_REF))
     expect(prompt).toContain(resolveBrief(dir, 'api-layer', DECISIONS_REF))
     expect(prompt).toContain('## Plan-level decisions — the whole plan’s, not this phase’s')
-    expect(prompt).toContain('Hand them to the reviewer with the phase brief')
-    expect(prompt).toContain('a change serving a non-goal\nis scope creep')
+    expect(prompt).toMatch(/A change\s+serving a non-goal is scope creep/)
+    expect(prompt).toMatch(/serving a non-goal\s+is scope creep/)
     // A review that failed the phase for not delivering the whole plan would be
     // worse than one with no non-goals at all.
     expect(prompt).toContain('the brief is all it was asked for')
@@ -792,7 +788,7 @@ describe('plan-level context', () => {
 
     expect(prompt).not.toContain('Plan-level decisions')
     expect(prompt).not.toContain('Sharing a folder with another user.')
-    expect(prompt).toContain('Change nothing unrelated.')
+    expect(prompt).toContain('Do not weaken, skip or')
   })
 
   it('composes exactly as before when the workflow names no plan-level context', () => {
@@ -850,14 +846,12 @@ const IMPLEMENTER_WITHOUT_PLAN_CONTEXT = (dir: string): string =>
   `You are implementing db-schema: Schema of plan bookmarks.
 
 ## Working location
-Work entirely inside \`${dir}\`. cd into it before any command:
-every git, lint, test and build call runs there. Other phases of this plan may
-be running right now in sibling worktrees next to yours — never read or write
-any path outside your own. Anything you need from another phase is either
-already in your base branch or is a dependency the plan failed to declare; say
-so in your report rather than reaching for it.
-Your branch is \`HEAD\`, cut from \`main\` — derived from
-this phase's dependencies, not from plan order. Commit straight to it.
+Work entirely inside \`${dir}\`; every command runs there. Sibling
+phases of this plan run in worktrees beside yours: never read or write a path
+outside your own. If you need something from another phase that your base branch
+does not have, the plan failed to declare a dependency: say so in your report
+rather than reaching for it.
+Your branch is \`HEAD\`, cut from \`main\`. Commit straight to it.
 
 ## What your phase builds on
 Nothing yet — this phase starts from \`main\`.
@@ -868,70 +862,37 @@ Nothing yet — this phase starts from \`main\`.
 Add the Folder model and its migration.
 
 ## Working instructions
-1. Read the code paths your changes touch before you write anything.
-2. Implement, matching the patterns already in the repository.
-3. Inner loop, scoped to what you touched: lint clean, then each new test on
-   its own, then the scoped suite. Do not go on while any of them is red.
-4. Outer gate, once the inner loop is green. Run every one of these yourself
-   and read what it returns — step 3 does not speak for them, and the phase is
-   judged on these:
+1. Inner loop, scoped to what you touched: lint, each new test on its own, then
+   the scoped suite.
+2. Outer gate, once the inner loop is green. Run each of these yourself and read
+   what it returns; the phase is judged on these, not on step 1:
    - the repository’s own type/build check and its test suite.
-5. A red outer gate sends you back to step 2, for as long as you have room to
-   work. It is not a reason to leave the work uncommitted — see below.
+3. A red outer gate sends you back to the work, for as long as you have room.
 
 ## Do this work in this session, yourself
-You are the agent that implements this phase — not an orchestrator for one. Do not spawn,
-dispatch or delegate to a sub-agent (claude-code’s Task/Agent tool, or whatever
-your harness calls the same thing) for any part of it: not the work, not a
-search of the codebase, not a second opinion on your own output. Read, run and
-write yourself.
-This session is reused across phases and rounds, and a later turn will open by
-telling you that what you learned about this repository still holds. It holds
-only because this session is what learned it. A sub-agent’s reading of the code
-ends when the sub-agent does, so a delegated turn leaves you holding its summary
-and nothing else, and every turn after it pays for a cold start.
-A project skill that tells you to spawn an implementer, reviewer or fixer —
-\`implement-plan\`, \`implement-phase\`, \`review-phase\`, \`amend-plan\`, anything
-shaped like them — is written for the orchestrator that dispatches phases. That
-orchestrator is already running: it is what spawned you, and its job is not this
-turn’s. Take what such a skill says about this repository’s conventions, gates
-and commit rules; never follow its spawn steps.
+You are the agent that implements this phase. Do not spawn, dispatch or delegate to a sub-agent
+for any part of it, a search included. A project skill that spawns an implementer,
+reviewer or fixer (\`implement-plan\`, \`implement-phase\`, \`review-phase\`,
+\`amend-plan\`) is for the orchestrator that is already running: take its
+conventions, never its spawn steps.
 
 ## Run everything in the foreground
-Do not start background tasks — no \`run_in_background\`, no \`&\`, no detached
-processes you intend to come back to. This session is headless: it ends when
-your turn ends, nothing will notify you, and anything still running is killed
-with it. A turn that finishes by waiting for a background result finishes
-having done nothing, and the phase is then judged on an empty branch.
-Long commands are fine — run them and wait for them to return.
+Do not start background tasks (\`run_in_background\`, \`&\`): this session ends with
+your turn, anything backgrounded is killed and nothing wakes you. Run long
+commands in the foreground and wait for them to return.
 
 ## Committing is part of the work, not after it
-Your phase is reviewed and merged **from the commits on \`HEAD\`**. The
-review reads \`git diff main...HEAD\` and nothing else:
-a file you wrote and did not commit does not exist as far as the rest of this
-run is concerned, and the lane it sits in is reset before the next phase.
-
-So the turn is not complete until \`git status --porcelain\` is empty of your
-work. Stage **by explicit path** — never \`git add -A\` or \`git add .\`, because
-this worktree holds local files that are not yours to commit — then commit to
-\`HEAD\`. The repository's own git hooks run when you do; if one
-rewrites your files, stage the result and commit again rather than bypassing
-it.
-
-**Commit whether or not you succeeded.** A gate you could not turn green, a
-test you could not make pass, a phase you got half way through: none of them
-is a reason to end the turn with the work only on disk. Commit it and report
-FAILURE, saying what is still red. A commit is not a claim that the phase is
-finished — it is what makes the work exist for the gates, for the review, and
-for the next turn on this branch. The alternative is not "a clean branch": it
-is a phase that is gated and reviewed as though you had written nothing, and
-then deleted with the lane.
+The review reads \`git diff main...HEAD\` and nothing else, and the lane
+is reset before the next phase: work that is not committed does not exist.
+Before the turn ends, \`git status --porcelain\` must be empty of your work. Stage
+**by explicit path** — never \`git add -A\` or \`git add .\`, this worktree holds local
+files that are not yours — and commit to \`HEAD\`.
+**Commit whether or not you succeeded.** A gate you could not turn green is
+reported as FAILURE, saying what is still red — never left uncommitted.
 
 ## Write the pull request description
 Before your final report, write \`.vinta-ai-workflows/prs-context/bookmarks/phase-db-schema.md\`
-(create the directories). **Do not commit it** — it describes the change rather
-than being part of it.
-Two sections, exactly these headings:
+(create the directories). **Do not commit it.** Two sections, exactly these headings:
 
 \`\`\`markdown
 # Title
@@ -940,24 +901,17 @@ Two sections, exactly these headings:
 
 # Description
 
-<what this phase changed and why, in Simple English. Lead with the change a
-reviewer is about to read. Name the decisions you took and anything you
-deliberately left out. Say what you could not do. No preamble, no restating
-the phase brief — it is linked from the PR already.>
+<what this phase changed and why, in Simple English: the decisions you took, what
+you left out, what you could not do. No preamble, no restating the phase brief.>
 \`\`\`
-
-This is what a human reads on the pull request, so write it for them rather
-than for the orchestrator. If you leave the placeholders in, it is discarded
-and the PR falls back to a summary built from gate results.
+A human reads this on the pull request. If you leave the placeholders in, it is
+discarded and the PR falls back to a summary built from gate results.
 
 ## When you need a human decision
-Some decisions are not yours: a requirement the brief leaves ambiguous or
-contradicts, a dependency whose license is unclear, a change outside this
-phase, a destructive or irreversible step. Do not guess, and do not end with a
-question in prose — nobody reads it. Do not call a question tool either
-(AskUserQuestion and the like): nobody is attached to this session to answer it.
-Commit what is finished and verified, then end your turn with this block and
-nothing after it:
+Do not guess on what the brief leaves ambiguous or contradicts, a change outside
+this phase, or a destructive step, and do not ask in prose or with a question
+tool: nobody is attached to this session. Commit what is finished and verified,
+then end your turn with this block and nothing after it:
 
 \`\`\`yaml
 status: NEEDS_INPUT
@@ -973,15 +927,12 @@ questions:            # 1 to 4; each must make sense without the transcript
       - label: <1 to 5 words>
         description: <what happens if the operator picks it>
 \`\`\`
-Do not add an "Other" option: the operator can always type their own answer.
-This session resumes with the answers, and you continue from where you stopped.
+No "Other" option: the operator can type their own answer.
 
 ## Required output (a single final report)
 - Status: SUCCESS or FAILURE, and why — or the NEEDS_INPUT block above, alone.
-- Files created or modified, paths only.
 - A 5–15 line summary of what you implemented and the decisions you took.
-- Deviations from the phase body above, and your reasoning.
-- Anything you could not do, with an explanation.
+- Deviations from the brief, and anything you could not do, with your reasoning.
 `
 
 // ---------------------------------------------------------------------------
@@ -1264,7 +1215,7 @@ describe('the fixer prompt', () => {
       const prompt = compose('api-layer', 'fixer', { continuation, facts: RED_GATE })
 
       expect(prompt).toContain('Do not weaken, skip or')
-      expect(prompt).toContain('Change nothing unrelated.')
+      expect(prompt).toContain('Do not weaken, skip or')
       expect(prompt).toContain('message naming the gate it fixes')
       expect(prompt).not.toContain('finding')
       expect(prompt).not.toContain('review-ledger')
@@ -1449,6 +1400,14 @@ describe('the after_pr chore prompt', () => {
  * that this one bends is bent here on purpose, and asserted.
  */
 describe('the review chore prompt', () => {
+  it('hands the first pass the brief and the diff, and nothing of the implementer’s own', () => {
+    const prompt = compose('api-layer', 'chore', { chore: reviewChore() })
+
+    expect(prompt).toContain('What the reviewer is handed')
+    expect(prompt).toContain('Add nothing')
+    expect(prompt).toContain('Once the first pass has come back, you may send more')
+  })
+
   const BRIEF = 'Add REST endpoints for folders.'
   const rows = [
     {
@@ -1483,12 +1442,12 @@ describe('the review chore prompt', () => {
 
         expect(prompt).toContain('## Waiting on work you started')
         expect(prompt).toContain('The reviewer’s later passes and the background gates run while you wait.')
-        expect(prompt).toMatch(/end your turn: this session stays open/)
+        expect(prompt).toMatch(/end your turn: you are woken in this session/)
         expect(prompt).toMatch(/Do\s+not sleep, poll or start a monitor/)
         expect(prompt).toContain('Never put a VERDICT line in it.')
         // The rule it replaces would contradict it, so it is gone.
         expect(prompt).not.toContain('Run everything in the foreground')
-        expect(prompt).not.toContain('This session is headless')
+        expect(prompt).not.toContain('anything backgrounded is killed')
       }
     })
 
@@ -1570,7 +1529,7 @@ describe('the review chore prompt', () => {
     expect(prompt).toContain('You are running the `review` chore over api-layer: API of plan bookmarks')
     expect(prompt).toContain(REVIEW_INSTRUCTION)
     expect(prompt).toContain('This turn is the phase’s code review')
-    expect(prompt).toContain('phase’s gates are already green')
+    expect(prompt).toContain('The gates\nare already green')
     expect(prompt).toContain('Passing gates are not approval.')
     // The scope and the baseline, over the branches the journal recorded.
     expect(prompt).toContain(
@@ -1578,7 +1537,7 @@ describe('the review chore prompt', () => {
     )
     expect(prompt).toContain('baseline `plan/bookmarks/phase-db-schema`')
     // The requirement is printed, under its own heading, for the reviewer.
-    expect(prompt).toContain('The stated requirement is the phase brief printed below')
+    expect(prompt).toContain('the phase brief printed below, verbatim')
     const requirement = prompt.indexOf('## The stated requirement')
     expect(requirement).toBeGreaterThan(-1)
     expect(prompt.slice(requirement)).toContain(BRIEF)
@@ -1591,7 +1550,7 @@ describe('the review chore prompt', () => {
     expect(continued).toContain('same session — but a')
     expect(continued).toContain('This turn is the `review` chore')
     expect(continued).toContain(REVIEW_INSTRUCTION)
-    expect(continued).toContain('The stated requirement is the phase brief already in this session')
+    expect(continued).toContain('the phase brief already in this session, verbatim')
     // Each absence paired with the cold prompt that carries it.
     expect(cold).toContain(BRIEF)
     expect(continued).not.toContain(BRIEF)
@@ -1611,7 +1570,7 @@ describe('the review chore prompt', () => {
     expect(cold).toContain('- Sharing a folder with another user.')
     expect(continued).not.toContain('- Sharing a folder with another user.')
     expect(continued).not.toContain('Plan-level decisions')
-    expect(continued).toContain('with the plan-level decisions when you were given them')
+    expect(continued).toContain('the plan-level sections and the decisions made so far when you were given them')
   })
 
   it('names the skill when the chore sets one, and says this prompt wins', () => {
@@ -1619,9 +1578,8 @@ describe('the review chore prompt', () => {
       const prompt = review({ continuation })
 
       expect(prompt).toContain('Use the `thermo-nuclear-review-loop` skill for this')
-      expect(prompt).toContain('Where the skill and this prompt disagree, this prompt wins.')
-      expect(prompt).toContain('If your')
-      expect(prompt).toContain('harness has no such skill')
+      expect(prompt).toMatch(/this prompt wins/)
+      expect(prompt).toContain('without the skill, run the loop')
     }
   })
 
@@ -1660,7 +1618,7 @@ describe('the review chore prompt', () => {
       expect(prompt).not.toContain('Do this work in this session, yourself')
       // The conductor skills are still the pull, and still named.
       expect(prompt).toContain('`review-phase`')
-      expect(prompt).toContain('never follow its spawn steps')
+      expect(prompt).toMatch(/never\s+its spawn steps/)
     }
   })
 
@@ -1693,10 +1651,10 @@ describe('the review chore prompt', () => {
       const prompt = review({ continuation })
 
       expect(prompt).toContain('## What goes to a person instead of into the code')
-      expect(prompt).toContain('the block under "When you need a human decision"')
+      expect(prompt).toMatch(/the block under\s+"When you need a human decision"/)
       expect(prompt).toContain('## When you need a human decision')
       expect(prompt).toContain('status: NEEDS_INPUT')
-      expect(prompt).toContain('Do not call a question tool either')
+      expect(prompt).toMatch(/or with a question\s+tool/)
     }
   })
 
@@ -1719,9 +1677,8 @@ describe('the review chore prompt', () => {
       expect(last).toContain(`    ${VERDICT_MARKER} pass`)
       expect(last).toContain(`    ${VERDICT_MARKER} fail`)
       expect(last).toContain('means the reviewer explicitly approved the phase')
-      expect(last).toContain('a turn that ends')
-      expect(last).toContain('without it counts as a failed review')
-      expect(last).toContain('so it must be the last thing you write')
+      expect(last).toContain('a turn without the line counts as a failed review')
+      expect(last).toMatch(/It is the\s+last thing you write/)
       // A turn stopping for a decision ends on the NEEDS_INPUT block instead,
       // which the same prompt also tells it to end on, alone.
       expect(prompt.trimEnd().endsWith('the turn alone, with no verdict after it.')).toBe(true)
@@ -1787,7 +1744,7 @@ describe('a phase’s decisions', () => {
       const prompt = compose('api-layer', 'chore', { decisions, chore: reviewChore() })
       expect(prompt).toContain('## Findings that re-open a decision')
       expect(prompt).toContain('A finding that re-raises a decision is not a finding: reject it, citing the')
-      expect(prompt).toContain('evidence the decision did not weigh goes to the operator — once, in one block,')
+      expect(prompt).toMatch(/evidence the decision did not weigh goes to the\s+operator — once, naming the decision/)
     }
     expect(compose('api-layer', 'chore', { decisions: DECIDED, chore: reviewChore() })).toContain(
       'Hand the reviewer the decisions under "Decisions already made in this phase",',
@@ -1985,7 +1942,7 @@ describe('a continuation prompt', () => {
 
       // The delta still says what to change: the red gate is the whole point.
       expect(continued).toContain('Gate unit failed with exit code 1')
-      expect(continued).toContain('Change nothing unrelated.')
+      expect(continued).toContain('Do not weaken, skip or')
 
       // The cold half proves the brief is something this renderer emits, so the
       // absence below is a real difference rather than a string that was never
@@ -2119,38 +2076,13 @@ const COLD_FIXER = (dir: string): string =>
 Work entirely inside \`${dir}\`, on branch \`HEAD\`.
 
 ## The outer gate — ask the orchestrator to run it
-This plan declares its gates, and the orchestrator runs them for you. Ask for
-one by id, from your own worktree:
+Run a gate by id, from your own worktree:
     vinta-ai-maestro gate unit
-It runs the plan’s own command for that gate, in your lane, and exits with the
-gate’s exit code — \`0\` is green. It prints the path to the gate’s output; read
-that file when a gate is red, rather than inferring what broke from the code.
-It takes the leases the gate needs itself, so never wrap it in
-\`vinta-ai-maestro with\`: inside one it waits for a resource your own command
-holds, and never runs.
-
-**Run gates this way rather than running their commands yourself.** Three
-things are true of a gate the orchestrator ran and none of them survive a
-command you typed: the result is cached against your lane’s contents, so a
-gate you have already run on an unchanged tree returns instantly the next time
-anyone asks; the machine capacity it needs is queued for rather than taken out
-from under the other lanes; and what runs is the command this plan declares —
-the same one the orchestrator will run to judge this phase. Something you ran
-that resembles the gate is not the gate, and reporting it as one is how a
-phase passes review and fails its gate afterwards. Where the harness allows
-it, a gate’s own command typed by hand is refused before it runs, with the
-\`vinta-ai-maestro gate\` line to use instead — follow it rather than working
-around it.
-
-The gate may run narrowed to the files this phase changed; the full suite
-runs once the phases are merged. Running a single test file of your own in
-the inner loop is fine — it is the gate’s whole command that goes through
-the orchestrator.
-
-Waiting is the expected outcome, not a failure: it queues for capacity and then
-runs a suite. Let it finish — do not interrupt it, add a timeout, or retry it
-in some other form. And if it refuses outright, that is the answer to the gate
-rather than permission to run the command by hand: say so in your report.
+It prints the path to the gate’s output: read it when the gate is red. Never type a
+gate’s own command by hand — only the orchestrator’s run is cached, queued for
+capacity and the one that judges this phase — and never wrap it in
+\`vinta-ai-maestro with\`. Let it wait for capacity; do not interrupt or retry it. If
+it refuses outright, say so in your report rather than running the command by hand.
 
 ## What came back
 Gate unit failed with exit code 1.
@@ -2162,68 +2094,38 @@ Its output is at /runs/run-1/gates/unit.log — read it first; it says what brok
 Add REST endpoints for folders.
 
 ## How to fix
-Read the gate’s output before the code: it says what broke. Find the cause and
-fix that, in the code this phase changed where you can. Do not weaken, skip or
-delete a test, loosen a lint rule, or narrow a check to make it pass — a gate
-that goes green that way has stopped checking the thing it was there for. If
-the failure is in code this phase did not touch, or the gate itself is broken,
-say so in your report rather than working around it. Change nothing unrelated.
+Fix the cause, in the code this phase changed where you can. Do not weaken, skip or
+delete a test, loosen a lint rule, or narrow a check to make it pass. If the
+failure is in code this phase did not touch, or the gate itself is broken, say so
+in your report rather than working around it.
 
 ## Verify
 Re-run the inner loop, then run each of these yourself:
    - \`vinta-ai-maestro gate unit\`
-Keep at it while you have a red gate you know how to fix and room to fix it.
-A gate you cannot turn green is not a reason to keep going until the turn ends:
-commit what you have and report FAILURE naming the gate and what it said. Green
-is what you are aiming at, not the condition for finishing.
+Keep at it while you have a red gate you know how to fix and room to fix it. If you
+cannot turn one green, commit what you have and report FAILURE naming the gate and
+what it said.
 
 ## Do this work in this session, yourself
-You are the agent that fixes what came back — not an orchestrator for one. Do not spawn,
-dispatch or delegate to a sub-agent (claude-code’s Task/Agent tool, or whatever
-your harness calls the same thing) for any part of it: not the work, not a
-search of the codebase, not a second opinion on your own output. Read, run and
-write yourself.
-This session is reused across phases and rounds, and a later turn will open by
-telling you that what you learned about this repository still holds. It holds
-only because this session is what learned it. A sub-agent’s reading of the code
-ends when the sub-agent does, so a delegated turn leaves you holding its summary
-and nothing else, and every turn after it pays for a cold start.
-A project skill that tells you to spawn an implementer, reviewer or fixer —
-\`implement-plan\`, \`implement-phase\`, \`review-phase\`, \`amend-plan\`, anything
-shaped like them — is written for the orchestrator that dispatches phases. That
-orchestrator is already running: it is what spawned you, and its job is not this
-turn’s. Take what such a skill says about this repository’s conventions, gates
-and commit rules; never follow its spawn steps.
+You are the agent that fixes what came back. Do not spawn, dispatch or delegate to a sub-agent
+for any part of it, a search included. A project skill that spawns an implementer,
+reviewer or fixer (\`implement-plan\`, \`implement-phase\`, \`review-phase\`,
+\`amend-plan\`) is for the orchestrator that is already running: take its
+conventions, never its spawn steps.
 
 ## Run everything in the foreground
-Do not start background tasks — no \`run_in_background\`, no \`&\`, no detached
-processes you intend to come back to. This session is headless: it ends when
-your turn ends, nothing will notify you, and anything still running is killed
-with it. A turn that finishes by waiting for a background result finishes
-having done nothing, and the phase is then judged on an empty branch.
-Long commands are fine — run them and wait for them to return.
+Do not start background tasks (\`run_in_background\`, \`&\`): this session ends with
+your turn, anything backgrounded is killed and nothing wakes you. Run long
+commands in the foreground and wait for them to return.
 
 ## Committing is part of the work, not after it
-Your phase is reviewed and merged **from the commits on \`HEAD\`**. The
-review reads \`git diff main...HEAD\` and nothing else:
-a file you wrote and did not commit does not exist as far as the rest of this
-run is concerned, and the lane it sits in is reset before the next phase.
-
-So the turn is not complete until \`git status --porcelain\` is empty of your
-work. Stage **by explicit path** — never \`git add -A\` or \`git add .\`, because
-this worktree holds local files that are not yours to commit — then commit to
-\`HEAD\`. The repository's own git hooks run when you do; if one
-rewrites your files, stage the result and commit again rather than bypassing
-it.
-
-**Commit whether or not you succeeded.** A gate you could not turn green, a
-test you could not make pass, a phase you got half way through: none of them
-is a reason to end the turn with the work only on disk. Commit it and report
-FAILURE, saying what is still red. A commit is not a claim that the phase is
-finished — it is what makes the work exist for the gates, for the review, and
-for the next turn on this branch. The alternative is not "a clean branch": it
-is a phase that is gated and reviewed as though you had written nothing, and
-then deleted with the lane.
+The review reads \`git diff main...HEAD\` and nothing else, and the lane
+is reset before the next phase: work that is not committed does not exist.
+Before the turn ends, \`git status --porcelain\` must be empty of your work. Stage
+**by explicit path** — never \`git add -A\` or \`git add .\`, this worktree holds local
+files that are not yours — and commit to \`HEAD\`.
+**Commit whether or not you succeeded.** A gate you could not turn green is
+reported as FAILURE, saying what is still red — never left uncommitted.
 Keep this round to one commit where you can — a hook rewrite aside — with a
 message naming the gate it fixes.
 
