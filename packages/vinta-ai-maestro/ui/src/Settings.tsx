@@ -223,7 +223,7 @@ export function SettingsView({
     <section className="settings-view flex flex-col gap-5" data-view="settings">
       <PageHeader>
         <PageHeaderHeading>
-          <PageHeaderTitle>Settings</PageHeaderTitle>
+          <PageHeaderTitle>{data === null ? 'Project Settings' : `${data.project} Project Settings`}</PageHeaderTitle>
           <PageHeaderMeta>
             <code>{data?.file ?? '.vinta-ai-workflows.yaml'}</code>
           </PageHeaderMeta>

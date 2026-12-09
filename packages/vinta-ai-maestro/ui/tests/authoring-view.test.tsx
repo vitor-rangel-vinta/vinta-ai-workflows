@@ -249,9 +249,11 @@ test('a project without the skill is told how to install it, and cannot start', 
   const page = render(<AuthoringList authoring={client} />)
   await waitFor(() => expect(page.container.querySelector('[data-authoring="skill-missing"]')).not.toBeNull())
   expect(page.container.textContent).toContain('npx vinta-ai-workflows install')
-  fireEvent.change(page.container.querySelector('[data-field="prompt"]') as Element, { target: { value: 'x' } })
-  fireEvent.change(page.container.querySelector('[data-field="model"]') as Element, { target: { value: 'm' } })
-  expect((page.container.querySelector('[data-action="start-session"]') as HTMLButtonElement).disabled).toBe(true)
+  // It is the setup page until then: no feature form to start from, and the agent picker alone.
+  expect(page.container.querySelector('h1')?.textContent).toBe('Project setup')
+  expect(page.container.querySelector('[data-authoring-form]')).toBeNull()
+  expect(page.container.querySelector('[data-action="start-session"]')).toBeNull()
+  expect(page.container.querySelector('[data-authoring="agent"] [data-field="model"]')).not.toBeNull()
 })
 
 test('a project with the bootstrap skills is offered a hosted setup, which shows its write scope first (§21.6)', async () => {
