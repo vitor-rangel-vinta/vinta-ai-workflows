@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": "spec-20261208-2a3036",
+  "answers": [
+    {
+      "decision_id": "C5a",
+      "status": "answered",
+      "values": [
+        "done-not-overdue"
+      ]
+    },
+    {
+      "decision_id": "C5b",
+      "status": "answered",
+      "values": [
+        "undated-last"
+      ]
+    },
+    {
+      "decision_id": "C5c",
+      "status": "answered",
+      "values": [
+        "toggle-creation-order"
+      ]
+    },
+    {
+      "decision_id": "B1",
+      "status": "answered",
+      "values": [],
+      "other": "If we build this, I stop missing due dates: nothing overdue goes unnoticed for more than a day. It did not work if I still keep the notes file."
+    },
+    {
+      "decision_id": "B2",
+      "status": "answered",
+      "values": [
+        "daily-use"
+      ]
+    },
+    {
+      "decision_id": "D1",
+      "status": "answered",
+      "values": [
+        "edit-in-place"
+      ]
+    },
+    {
+      "decision_id": "D2",
+      "status": "answered",
+      "values": [
+        "reject-with-message"
+      ]
+    },
+    {
+      "decision_id": "D3",
+      "status": "answered",
+      "values": [
+        "trim-case-insensitive"
+      ]
+    },
+    {
+      "decision_id": "D4",
+      "status": "answered",
+      "values": [
+        "immediate"
+      ]
+    },
+    {
+      "decision_id": "D5",
+      "status": "answered",
+      "values": [
+        "guard-and-last-write-wins"
+      ]
+    },
+    {
+      "decision_id": "D6",
+      "status": "answered",
+      "values": [
+        "allow-past"
+      ]
+    },
+    {
+      "decision_id": "F1",
+      "status": "answered",
+      "values": [
+        "tag-management"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:14:14.718Z"
+}

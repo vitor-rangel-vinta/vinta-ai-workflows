@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "round": 5,
+  "interview": { "slug": "arch-20261208-c7130f", "title": "Todos with lists, tags and due dates — architecture", "skill": "plan-architecture" },
+  "kind": "readback",
+  "intro": "Read-back before I write the architecture. **D11 came back a second time with the same text about your notes file and no option picked.** I will not ask a third time. I record D11 as an **open question with its default** (below), so nothing is decided for you silently. If the default is wrong, pick \"Some corrections\" and say how.",
+  "summary": "## Shape\n\nEverything stays inside the React Router app. No API server, no new deployable, no new dependency.\n\n```mermaid\nflowchart TB\n  P[\"Person in a browser\"] --> APP\n  subgraph APP[\"todos-app (React Router, SSR)\"]\n    L[\"routes: lists layout, lists index, lists listId\"]\n    RA[\"resource routes: lists.actions, todos.actions\"]\n    C[\"app/components: Sidebar, TodoForm, TodoRow, TagFilter, SortToggle\"]\n    R[\"app/lib: overdue, tags, names (pure rules)\"]\n    S[\"app/db: lists, todos, tags modules\"]\n    CN[\"app/db: connection and migrations\"]\n    L --> C\n    L --> S\n    RA --> S\n    RA --> R\n    L --> R\n    S --> CN\n  end\n  CN --> F[(\"SQLite file, TODOS_DB_PATH\")]\n```\n\n## Decisions\n\n| Id | Decision | Chosen |\n| --- | --- | --- |\n| D1 | SQLite driver | Built-in `node:sqlite`, no new dependency |\n| D2 | Storage seam | A module per aggregate (`lists.server.ts`, `todos.server.ts`, `tags.server.ts`) behind `connection.server.ts`; a foundation phase fixes schema and signatures first |\n| D3 | Routes | `lists` layout, `lists._index`, `lists.$listId`; mutations on `lists.actions` and `todos.actions`; only the foundation phase edits `app/routes.ts` |\n| D4 | Components and rules | Pure rules in `app/lib/`, UI in `app/components/` |\n| D5 | Tags | `tags` table (case-insensitive unique, first spelling kept) plus `todo_tags` |\n| D6 | Dates and order | `due_date` as `YYYY-MM-DD` text, `done` 0/1, creation order by integer id |\n| D7 | Mutation flow | Fetchers to resource routes, loaders revalidate; deleting the open list opens the first remaining list, or first-run |\n| D8 | Atomic writes | `foreign_keys` on, `ON DELETE CASCADE`, one transaction per multi-row action |\n| D9 | Migrations | Numbered SQL up/down files, `PRAGMA user_version`, run twice safely, dry-run flag, `npm run db:migrate` |\n| D10 | File | `TODOS_DB_PATH`, default `data/todos.db`; Dockerfile unchanged |\n| D11 | Today and logging | **Not answered.** Default recorded as an open question: the server's local date for overdue, and logs carry ids and error names only, never titles, list names or tags |\n\n## Which phase owns what\n\nThe foundation phase goes first: connection, migration `0001` with the whole schema, the three modules' signatures, every route declared in `app/routes.ts` as a stub. After it, lists (layout, sidebar, `lists.actions`), todos with due dates (`lists.$listId`, `todos.actions`, overdue) and tags (tag module, filter, sort) can run in parallel without sharing a file beyond the signatures.\n\n## Biggest risk\n\nThe data file is the only copy, and a deleted list or todo cannot be recovered. A container with no mounted folder also loses it on replacement. Other risks from the spec carry over: two processes on one file, a stale second tab, and overdue showing only when the app is open. `node:sqlite` is still marked experimental upstream, so a Node upgrade could change its API; only `connection.server.ts` touches it.\n\n## One-way doors\n\nNone in the data: every migration has a down file. The `down` path deletes the data itself, so it is never run on startup.\n\n## Open questions carried from the spec, with defaults\n\nRefusal message wording; accessible names for editing todos and renaming or deleting lists and todos (the prototype's proposals are used); and D11 above.",
+  "groups": [
+    {
+      "id": "R",
+      "title": "Read-back",
+      "decisions": [
+        {
+          "id": "RB",
+          "title": "Is this architecture right to write down?",
+          "short": "Confirm",
+          "why": "I write the architecture document only after you confirm.",
+          "input": {
+            "type": "confirm",
+            "options": [
+              { "value": "looks-good", "label": "Looks good", "description": "Write the architecture, with D11 as an open question and its default.", "recommended": true },
+              { "value": "corrections", "label": "Some corrections (I'll list)", "description": "Type them in the box below, including your answer to D11 if the default is wrong." },
+              { "value": "clarify", "label": "More to clarify", "description": "I write another round." },
+              { "value": "rethink", "label": "Stop, rethink", "description": "Stop and start the decisions again." }
+            ],
+            "allow_other": true
+          },
+          "waivable": false
+        }
+      ]
+    }
+  ]
+}

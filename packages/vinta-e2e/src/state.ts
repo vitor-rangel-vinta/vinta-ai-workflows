@@ -39,6 +39,8 @@ export interface StageRecord {
   startedAt: string
   seconds: number
   error?: string
+  /** Done by copying a captured run's result in (`run --start`), not by agents. */
+  restored?: boolean
 }
 
 export interface WaveRecord {
@@ -54,6 +56,8 @@ export interface State {
   source: string
   project: string
   stages: Partial<Record<StageName, StageRecord>>
+  /** Set by `run --start`: the stages before `start` come from this fixture instead of agents. */
+  fixture?: { dir: string; start: StageName }
   maestroTarball?: string
   /** The packed `vinta-ai-maestro-tab`, which the prototype viewer's Maestro tab comes from. */
   tabTarball?: string

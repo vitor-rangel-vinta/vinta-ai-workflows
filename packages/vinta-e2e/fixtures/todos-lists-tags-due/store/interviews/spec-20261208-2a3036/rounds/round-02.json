@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": {
+    "slug": "spec-20261208-2a3036",
+    "title": "Todos with lists, tags and due dates — spec interview",
+    "skill": "create-spec"
+  },
+  "kind": "questions",
+  "intro": "**Recorded from round 1:** personal daily use, replacing notes or paper; an empty first-run screen asking for a first list; list, filter and sort in the page address; one shared tag set with the filter listing the tags of the open list; one tag filter at a time; overdue means the due date is before today; deleting a list asks for confirmation and removes its todos for good.\n\n**One thing to settle again.** On the overdue and sort decision (C5) you picked only *\"Overdue means the due date is before today\"*. The other three options were not picked, so I do not know whether that was a choice or an omission. They are asked one at a time below (C5a to C5c).\n\n**This round:** the three C5 points, whether this is a hypothesis or a requirement (B), states and edge cases (D), and what v1 leaves out (F).",
+  "groups": [
+    {
+      "id": "C",
+      "title": "Due dates, asked again",
+      "decisions": [
+        {
+          "id": "C5a",
+          "title": "Does a todo that is marked done still stand out when its due date has passed?",
+          "short": "Done and overdue",
+          "why": "Without a rule, finished work would keep shouting at you, or an unfinished todo could hide as done.",
+          "context": "Your earlier pick: *overdue means the due date is before today*. A todo due 1 December and marked done on 2 December is the case here.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "done-not-overdue",
+                "label": "No, done todos never look overdue",
+                "description": "Marking a todo done removes the overdue look. It keeps its due date.",
+                "consequences": "The overdue check uses the done state as well as the date.",
+                "recommended": true
+              },
+              {
+                "value": "done-still-overdue",
+                "label": "Yes, the overdue look depends on the date alone",
+                "description": "A todo past its date looks overdue even when done.",
+                "consequences": "Simplest rule, but a list of finished work shows overdue marks."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C5b",
+          "title": "When the list is sorted by due date, where do todos without a due date go?",
+          "short": "Undated todos in sort",
+          "why": "Due date is optional, so every sorted list contains todos with no date.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "undated-last",
+                "label": "At the end, after the dated todos",
+                "description": "Earliest due date first, undated todos last.",
+                "consequences": "The nearest deadlines are always at the top.",
+                "recommended": true
+              },
+              {
+                "value": "undated-first",
+                "label": "At the start",
+                "description": "Undated todos first, then earliest due date.",
+                "consequences": "Undated todos push the dated ones down the list."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C5c",
+          "title": "What does the \"Sort by due date\" control do, and what is the order when it is off?",
+          "short": "Sort control behaviour",
+          "why": "The control needs an accessible name and state, and the unsorted order has to be defined.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "toggle-creation-order",
+                "label": "A toggle; off means oldest first (creation order)",
+                "description": "On sorts by due date, earliest first. Off shows todos in the order they were added. Its on or off state is exposed to assistive technology.",
+                "consequences": "The sort is stored in the page address; two states to build and test.",
+                "recommended": true
+              },
+              {
+                "value": "toggle-newest-first",
+                "label": "A toggle; off means newest first",
+                "description": "On sorts by due date. Off shows the most recently added todos at the top.",
+                "consequences": "Same as above with a different default order."
+              },
+              {
+                "value": "always-on-button",
+                "label": "A one-way button",
+                "description": "Pressing it sorts by due date; there is no way back except changing list.",
+                "consequences": "Fewer states, but a sorted view cannot be undone."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Hypothesis or requirement",
+      "decisions": [
+        {
+          "id": "B1",
+          "title": "Is this a known requirement, or a hypothesis you want to test?",
+          "short": "Requirement or hypothesis",
+          "why": "A hypothesis needs a measurable signal and a kill criterion; a requirement needs a definition of done.",
+          "context": "You said it is for your own daily use, replacing notes or paper (A1, A2).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "known-requirement",
+                "label": "Known requirement",
+                "description": "You want the described app and will build it as specified.",
+                "consequences": "Objectives become a definition of done based on the exact controls and behaviours you listed.",
+                "recommended": true
+              },
+              {
+                "value": "hypothesis",
+                "label": "Hypothesis",
+                "description": "You think it will beat notes or paper but want to check.",
+                "consequences": "I need a signal, a source and a threshold (for example: still in daily use after two weeks), and what you do if it fails."
+              },
+              {
+                "value": "mixed",
+                "label": "Both",
+                "description": "The core is required; the usefulness of due dates and tags is a guess.",
+                "consequences": "The spec carries a definition of done and a short validation signal."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "B2",
+          "title": "What would tell you, after some use, that it works?",
+          "short": "Success signal",
+          "why": "A signal named now cannot be chosen afterwards to fit the result.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "daily-use",
+                "label": "You still use it daily after two weeks",
+                "description": "Measured by your own use; the data file shows todos created across the period.",
+                "consequences": "The spec's Objectives use creation dates in the file as the evidence; no analytics are added.",
+                "recommended": true
+              },
+              {
+                "value": "no-overdue-surprises",
+                "label": "You stop missing due dates",
+                "description": "Judged by you after two weeks.",
+                "consequences": "Judgement only; there is nothing to measure in the app."
+              },
+              {
+                "value": "definition-of-done-only",
+                "label": "No signal; it is done when the behaviours work",
+                "description": "Acceptance scenarios decide.",
+                "consequences": "The spec has a definition of done and no kill criterion."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "title": "States, edge cases and rules",
+      "decisions": [
+        {
+          "id": "D1",
+          "title": "Can tags and the due date be changed after a todo is created?",
+          "short": "Editing tags and date",
+          "why": "Your request lists rename, done and delete for a todo, but names tags and due date only on the form that adds one.",
+          "context": "Your request: *\"A todo can be marked done, renamed, deleted, given tags I can filter by, and an optional due date.\"* The only named controls for tags and date are the fields \"Tags\" and \"Due date\" in the todo form.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "edit-in-place",
+                "label": "Yes, edit them on the todo",
+                "description": "Each todo lets you change its title, tags and due date, and clear the date.",
+                "consequences": "Needs extra controls with their own accessible names, which your request does not name; I would ask for them in the plan.",
+                "recommended": true
+              },
+              {
+                "value": "set-at-creation",
+                "label": "Only when adding; to change them, delete and re-add",
+                "description": "Rename is the only edit after creation.",
+                "consequences": "No extra controls, but fixing a wrong date means losing the todo."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D2",
+          "title": "What happens when a todo title or a list name is blank, or a list name is already used?",
+          "short": "Blank and duplicate names",
+          "why": "Both forms save on a single action, so empty and repeated input is a normal case.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "reject-with-message",
+                "label": "Reject blank; reject a repeated list name, ignoring capital letters",
+                "description": "A short message appears next to the field and what you typed stays in it. Todo titles may repeat.",
+                "consequences": "The message text is something the end-to-end tests will check; I would ask for the exact words.",
+                "recommended": true
+              },
+              {
+                "value": "reject-blank-allow-duplicates",
+                "label": "Reject blank; allow repeated names",
+                "description": "Two lists may have the same name.",
+                "consequences": "The sidebar can hold lists that look identical."
+              },
+              {
+                "value": "ignore-silently",
+                "label": "Do nothing when blank",
+                "description": "No message; the form just does not save.",
+                "consequences": "Less to build, but the person gets no explanation."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D3",
+          "title": "How are tags typed in the comma-separated field cleaned up and matched?",
+          "short": "Tag matching",
+          "why": "\"Work\", \"work\" and \" work \" would otherwise become three filter controls.",
+          "context": "Because the filter has one control per tag (C3, C4), every spelling variant adds a control.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "trim-case-insensitive",
+                "label": "Trim spaces, ignore capitals, keep the first spelling",
+                "description": "\"Work, work\" is one tag shown as typed first. Empty entries and repeats on one todo are dropped.",
+                "consequences": "Matching needs a lowercase key stored beside the shown name.",
+                "recommended": true
+              },
+              {
+                "value": "lowercase-everything",
+                "label": "Trim spaces and store everything in lowercase",
+                "description": "Tags always show in lowercase.",
+                "consequences": "Simple matching, but you cannot write \"HIPAA\" or \"Q4\" as typed."
+              },
+              {
+                "value": "exact",
+                "label": "Trim spaces only; capitals count",
+                "description": "\"Work\" and \"work\" are different tags.",
+                "consequences": "Typos create extra filter controls."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D4",
+          "title": "How is a todo deleted?",
+          "short": "Deleting a todo",
+          "why": "A todo is deleted far more often than a list, so extra steps cost more here.",
+          "context": "For lists you chose a confirmation before deleting (C6).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "immediate",
+                "label": "One action, no confirmation",
+                "description": "Deleting removes the todo at once.",
+                "consequences": "Fast; a slip loses one todo, with no undo.",
+                "recommended": true
+              },
+              {
+                "value": "confirm",
+                "label": "Ask for confirmation",
+                "description": "The same confirmation step as for lists.",
+                "consequences": "Consistent with lists; every delete costs a second action."
+              },
+              {
+                "value": "undo",
+                "label": "Delete at once with an Undo notice",
+                "description": "A notice offers Undo for a few seconds.",
+                "consequences": "Needs temporary state and a timer; more to build and test."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D5",
+          "title": "If the same action is sent twice (a double click, or two browser tabs open on the same list), what is the rule?",
+          "short": "Double submit and two tabs",
+          "why": "Adding a todo twice or two tabs editing one todo are the realistic ways to corrupt a single-user list.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "guard-and-last-write-wins",
+                "label": "Block the repeat while saving; the later save wins",
+                "description": "The button is disabled while a save runs. Deleting a todo that is already gone does nothing, and the page shows the current list. When two tabs rename the same todo, the later one wins.",
+                "consequences": "No version column or conflict message to build; a stale tab can overwrite a newer name.",
+                "recommended": true
+              },
+              {
+                "value": "conflict-message",
+                "label": "Detect a stale edit and say so",
+                "description": "A save made from out-of-date data is refused with a message asking to reload.",
+                "consequences": "Needs a version on each row and a conflict message; more than a single user usually needs."
+              },
+              {
+                "value": "allow-duplicates",
+                "label": "No guard; a double click may add two todos",
+                "description": "Repeats are treated as new requests.",
+                "consequences": "Least to build; duplicates have to be deleted by hand."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D6",
+          "title": "May a todo be given a due date that is already in the past?",
+          "short": "Past due dates",
+          "why": "Adding a past date makes the todo overdue the moment it appears.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "allow-past",
+                "label": "Yes, allow it",
+                "description": "It saves and shows as overdue.",
+                "consequences": "No extra validation message.",
+                "recommended": true
+              },
+              {
+                "value": "reject-past",
+                "label": "No, reject it",
+                "description": "A message asks for today or later.",
+                "consequences": "Another message to word and test; editing an overdue todo needs its own rule."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "title": "Scope",
+      "decisions": [
+        {
+          "id": "F1",
+          "title": "Which of these should v1 leave out?",
+          "short": "Out of v1",
+          "why": "Written exclusions stop scope growing during planning. Tick everything that is out.",
+          "context": "Your request names lists, todos, tags, due dates, filter and sort. Nothing else is named. Each ticked item goes under Negative scope with a one-line reason.",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "tag-management",
+                "label": "A screen to rename, merge or delete tags",
+                "description": "Tags exist only through the todos that carry them."
+              },
+              {
+                "value": "search",
+                "label": "Text search"
+              },
+              {
+                "value": "reorder-and-move",
+                "label": "Drag to reorder, and moving a todo to another list"
+              },
+              {
+                "value": "reminders-recurring",
+                "label": "Reminders, notifications and repeating todos"
+              },
+              {
+                "value": "subtasks-notes-priority",
+                "label": "Subtasks, notes and priority"
+              },
+              {
+                "value": "bulk-and-clear-done",
+                "label": "Bulk actions and \"clear completed\""
+              },
+              {
+                "value": "list-reorder-archive",
+                "label": "Reordering, archiving or restoring lists"
+              },
+              {
+                "value": "import-export-backup",
+                "label": "Import, export or backup from inside the app"
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "Anything else you want excluded"
+          }
+        }
+      ]
+    }
+  ]
+}

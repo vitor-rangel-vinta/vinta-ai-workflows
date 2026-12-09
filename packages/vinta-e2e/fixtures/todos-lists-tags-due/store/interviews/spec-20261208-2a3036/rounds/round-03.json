@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "round": 3,
+  "interview": {
+    "slug": "spec-20261208-2a3036",
+    "title": "Todos with lists, tags and due dates — spec interview",
+    "skill": "create-spec"
+  },
+  "kind": "questions",
+  "intro": "**Recorded from round 2:** a todo that is done never looks overdue; sorting puts undated todos last; the sort control is a toggle and off means creation order (oldest first); tags and due date can be edited on the todo; blank names are rejected with a message next to the field and list names must be unique ignoring capitals; tags are trimmed and matched ignoring capitals, keeping the first spelling; a todo is deleted at once with no confirmation; a repeat is blocked while saving and the later save wins; a past due date is allowed; the tag-management screen is out of v1.\n\n**Two things to reconcile.** (1) Your success signal in B1 was typed in your own words and B2 picked another one; B3 asks which stands. (2) In F1 you ticked only the tag-management screen; the other seven items were not ticked, and an unticked box could mean *in v1* or *not asked*. F1b asks it again.\n\n**This round** also covers where the data file lives (H), acceptance scenarios (E), alternatives (G) and risks (I). The read-back follows.",
+  "groups": [
+    {
+      "id": "B",
+      "title": "Success signal, reconciled",
+      "decisions": [
+        {
+          "id": "B3",
+          "title": "Which success signal goes into the spec?",
+          "short": "Success signal",
+          "why": "Two signals were given and they measure different things; the spec needs one with a source, a threshold and a kill criterion.",
+          "context": "In B1 you wrote, in your own words: *\"If we build this, I stop missing due dates: nothing overdue goes unnoticed for more than a day. It did not work if I still keep the notes file.\"*\n\nIn B2 you picked: *\"You still use it daily after two weeks.\"*\n\nOne fact bears on the first signal: the app has no reminders or notifications (they are not in your request), so an overdue todo stands out only when you open the app. \"Unnoticed for more than a day\" therefore means you open it at least once a day.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "both",
+                "label": "Both, with the notes file as the kill criterion",
+                "description": "Worked if, over two weeks, you open the app every day and no todo stays overdue for more than a day before you see it. Failed if you still keep the notes file.",
+                "consequences": "Evidence is your own judgement plus the creation dates in the data file; no analytics are added. The spec says it is a hypothesis with these two conditions.",
+                "recommended": true
+              },
+              {
+                "value": "overdue-and-notes-only",
+                "label": "Your B1 wording only",
+                "description": "Nothing overdue goes unnoticed for more than a day; failed if you still keep the notes file.",
+                "consequences": "The two-week daily-use signal is dropped."
+              },
+              {
+                "value": "daily-use-only",
+                "label": "Daily use after two weeks only",
+                "description": "Your B2 pick.",
+                "consequences": "The notes-file test is dropped."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "title": "Scope, asked again",
+      "decisions": [
+        {
+          "id": "F1b",
+          "title": "The other seven items were not ticked in F1. Are they out of v1 too?",
+          "short": "Rest of out-of-v1 items",
+          "why": "An item left unticked is in scope unless said otherwise, and each would add controls and states that your request does not name.",
+          "context": "Out already: *a screen to rename, merge or delete tags*.\n\nNot ticked:\n\n- Text search\n- Drag to reorder, and moving a todo to another list\n- Reminders, notifications and repeating todos\n- Subtasks, notes and priority\n- Bulk actions and \"clear completed\"\n- Reordering, archiving or restoring lists\n- Import, export or backup from inside the app\n\nYour request lists the features of the app in one paragraph and names none of these.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "all-out",
+                "label": "Yes, all seven are out of v1",
+                "description": "They go under Negative scope, each with the reason that the request does not name it.",
+                "consequences": "The v1 scope is exactly what your request lists, plus editing tags and due date (D1).",
+                "recommended": true
+              },
+              {
+                "value": "some-in",
+                "label": "Some are in; I will list them",
+                "description": "Name the ones that belong in v1 in the field below.",
+                "consequences": "Each one that is in needs its own journey, controls and acceptance scenarios, so I would ask about them in the next round."
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "Which of the seven are in v1, and anything else you want out"
+          }
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "title": "Constraints and dependencies",
+      "decisions": [
+        {
+          "id": "H1",
+          "title": "Where does the SQLite file live, and can its location be changed?",
+          "short": "Data file location",
+          "why": "The file is the only copy of your todos, and the project has a Docker image whose files vanish when the container is removed.",
+          "context": "Facts from the project: there is no database and no environment variable today (`CLAUDE.md`, sections *Project Overview* and *Environment Variables*). The `Dockerfile` is the only deploy artifact and the deploy target is not decided. `.env` is gitignored.\n\nFor the image, that means a file written inside a container is lost when the container is replaced, unless a folder from the host is mounted over it.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "default-folder-env-override",
+                "label": "A default data folder in the project, changeable with one setting",
+                "description": "The file sits in a gitignored folder by default. One environment variable moves it, so the image can point it at a mounted folder.",
+                "consequences": "Adds the project's first environment variable and a line in the instructions file; the image needs a mounted folder to keep data.",
+                "recommended": true
+              },
+              {
+                "value": "fixed-path",
+                "label": "One fixed path, no setting",
+                "description": "The file is always in the same folder of the project.",
+                "consequences": "No new variable, but the image cannot keep data unless that exact path is mounted."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "H2",
+          "title": "How is the database created on first run?",
+          "short": "First-run setup",
+          "why": "It decides whether you ever run a setup step by hand, and what happens when the file is missing or empty.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "auto-create",
+                "label": "Created automatically when the app first needs it",
+                "description": "A missing file or missing tables are created on the first request. No manual step.",
+                "consequences": "The first-run screen from C1 appears with no setup; later changes to the tables need a versioned migration step in the plan.",
+                "recommended": true
+              },
+              {
+                "value": "explicit-command",
+                "label": "A separate command that you run once",
+                "description": "The app refuses to start without it.",
+                "consequences": "A new command in the instructions file and in the image's start-up; one more thing to forget."
+              }
+            ]
+          }
+        },
+        {
+          "id": "H3",
+          "title": "Is there a deadline, or anything that must not change?",
+          "short": "Deadlines and hands-off",
+          "why": "A deadline changes how phases are ordered; a frozen part changes what the plan may touch.",
+          "context": "The project read found nothing that depends on the current template screen. `npm ci` and `npm run build` must keep working because the image runs both (`CLAUDE.md`, section *Deployment*).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "none",
+                "label": "No deadline and nothing frozen",
+                "description": "The template welcome screen may be replaced; only the build commands must keep working.",
+                "consequences": "No schedule pressure in the spec; the build and install commands go under Negative scope as hands-off.",
+                "recommended": true
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "A date, or something that must not change"
+          }
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "title": "Acceptance scenarios",
+      "decisions": [
+        {
+          "id": "E1",
+          "title": "Do these scenarios prove the app works?",
+          "short": "Acceptance scenarios",
+          "why": "They become the test list for the plan, including the end-to-end checks on the exact accessible names from your request.",
+          "context": "Built only from your answers so far:\n\n| # | Kind | Given / When / Then |\n| --- | --- | --- |\n| 1 | Happy | **Given** no lists exist, **when** I press \"New list\", type \"Home\" in \"List name\" and press Enter, **then** \"Home\" appears in the sidebar and is open. |\n| 2 | Happy | **Given** the list \"Home\" is open, **when** I fill \"New todo\" with \"Pay rent\", \"Tags\" with \"money, home\" and \"Due date\" with a date, and press \"Add todo\", **then** the todo appears with both tags and its date, and one \"Filter by money\" and one \"Filter by home\" control exist. |\n| 3 | Happy | **Given** a todo \"Pay rent\", **when** I check \"Done: Pay rent\", **then** it is marked done and reloading the page keeps it done. |\n| 4 | Edge | **Given** a todo not done with a due date yesterday, **then** it stands out as overdue; **when** I mark it done, **then** it no longer does. A todo due today is not overdue. |\n| 5 | Edge | **Given** todos with dates and one without, **when** I press \"Sort by due date\", **then** the earliest date is first and the undated todo is last; pressing it again restores creation order. |\n| 6 | Filter | **Given** todos tagged \"money\" and \"home\", **when** I press \"Filter by money\", **then** only the \"money\" todos show and the address records it; reloading keeps it. |\n| 7 | Error | **Given** the list name field is empty or holds a name that exists (\"home\"), **when** I press Enter, **then** a message appears next to the field, nothing is saved, and my text stays. |\n| 8 | Data | **Given** a list with todos, **when** I delete it and confirm, **then** the list and its todos are gone after a restart of the server. |\n\nNot a scenario here because nothing is automatic: there is no integration-driven flow (no webhook, job or import).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "cover-it",
+                "label": "These cover it",
+                "description": "They go into the spec as written.",
+                "consequences": "Scenarios 1 to 8 become the acceptance lines of the plan's phases.",
+                "recommended": true
+              },
+              {
+                "value": "add-or-change",
+                "label": "Add or change some",
+                "description": "Say what is missing or wrong in the field below.",
+                "consequences": "I fold it in before the read-back."
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "Scenario to add, or number to change and how"
+          }
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "title": "Alternatives",
+      "decisions": [
+        {
+          "id": "G1",
+          "title": "Did you consider any other way to store or build this?",
+          "short": "Alternatives considered",
+          "why": "A written rejection makes the spec defensible later; \"none\" is a valid answer.",
+          "context": "Your request fixes the storage: *\"a SQLite file on the server, read and written only through React Router loaders and actions.\"*",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "none",
+                "label": "None; the stored approach is a requirement",
+                "description": "The spec says the storage choice came with the request.",
+                "consequences": "Alternatives considered reads: none, because the request fixes SQLite on the server.",
+                "recommended": true
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "An approach you rejected, and why"
+          }
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "title": "Risks and assumptions",
+      "decisions": [
+        {
+          "id": "I1",
+          "title": "How much protection does the data file need?",
+          "short": "Data loss",
+          "why": "Deleting a list is permanent (C6) and there is no backup in the app (out of v1), so the file is the only copy.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "accept-manual-copy",
+                "label": "Accept the risk; copying the file by hand is the backup",
+                "description": "The spec lists it as a risk assumed, with the file location from H1 so you know what to copy.",
+                "consequences": "Nothing to build; a deleted list or a lost disk cannot be recovered by the app.",
+                "recommended": true
+              },
+              {
+                "value": "document-backup",
+                "label": "Accept the risk and add a short backup note to the README",
+                "description": "One paragraph on what to copy and when.",
+                "consequences": "A documentation change in the plan, no code."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "I2",
+          "title": "Which of these assumptions hold?",
+          "short": "Assumptions",
+          "why": "An assumption that is wrong later becomes a bug; written now, it can be checked or designed around.",
+          "context": "Each ticked item goes under Risks assumed as an accepted assumption. An unticked item goes under Open questions with a default.",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "one-server",
+                "label": "Exactly one server process uses the file at a time",
+                "description": "No two copies of the app write to the same file."
+              },
+              {
+                "value": "small-lists",
+                "label": "A list holds at most a few hundred todos",
+                "description": "No paging or limits are needed; this is your estimate, not a measured number."
+              },
+              {
+                "value": "same-clock",
+                "label": "The server's date is your date",
+                "description": "\"Today\" for overdue is the date on the machine running the server, which is also the machine you use."
+              },
+              {
+                "value": "same-machine-browser",
+                "label": "You use it in one browser on one machine",
+                "description": "No phone or second computer reaches the app."
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "Another assumption"
+          }
+        }
+      ]
+    }
+  ]
+}

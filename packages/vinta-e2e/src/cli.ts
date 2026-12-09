@@ -3,7 +3,9 @@
  *
  *   run [--scenario <name>] [--workdir <dir>] [--source <dir>] [--headed]
  *       [--permission <auto|full|judged>] [--desktop] [--until <stage>]
+ *       [--start <stage> [--fixture <name|dir>]]
  *   resume <workdir> [--headed] [--from <stage>] [--until <stage>]
+ *   capture <workdir> [--fixture <name|dir>]
  *   edit <workdir> [--idle-speed <n>]
  *   scenarios
  *
@@ -25,6 +27,16 @@ import {
   desktopIntro,
 } from './desktop.ts'
 import { editVideo, hasFfmpeg } from './edit.ts'
+import {
+  capture,
+  describeFixture,
+  fixtureDir,
+  fixturePrototypeLab,
+  loadFixture,
+  restore,
+  START_STAGES,
+  stagesBefore,
+} from './fixture.ts'
 import {
   architectureStage,
   type FlowContext,
@@ -52,8 +64,9 @@ import {
 
 const USAGE = `usage: pnpm --filter vinta-e2e e2e run [--scenario <name>] [--workdir <dir>] [--source <dir>]
                                      [--headed] [--permission <auto|full|judged>] [--desktop]
-                                     [--until <stage>]
+                                     [--until <stage>] [--start <stage> [--fixture <name|dir>]]
        pnpm --filter vinta-e2e e2e resume <workdir> [--headed] [--from <stage>] [--until <stage>]
+       pnpm --filter vinta-e2e e2e capture <workdir> [--fixture <name|dir>]
        pnpm --filter vinta-e2e e2e edit <workdir> [--idle-speed <n>]
        pnpm --filter vinta-e2e e2e scenarios
 
@@ -65,6 +78,9 @@ const DEFAULT_SCENARIO = 'todos-lists-tags-due'
 
 /** pnpm runs the script from the package; paths the person typed are relative to where they typed them. */
 const fromCaller = (path: string): string => resolve(process.env.INIT_CWD ?? process.cwd(), path)
+/** A fixture is a name under `fixtures/` or, when it has a slash, a directory. */
+const fromCallerIfPath = (value: string): string =>
+  value.includes('/') ? fromCaller(value) : value
 
 function isStage(value: string | undefined): value is StageName {
   return value !== undefined && (STAGES as readonly string[]).includes(value)
@@ -90,6 +106,8 @@ async function main(argv: string[]): Promise<number> {
       desktop: { type: 'boolean' },
       from: { type: 'string' },
       until: { type: 'string' },
+      start: { type: 'string' },
+      fixture: { type: 'string' },
       'idle-speed': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -103,6 +121,23 @@ async function main(argv: string[]): Promise<number> {
       console.error(`--${flag} must be one of: ${STAGES.join(', ')}`)
       return 2
     }
+  }
+  const start = values.start
+  if (start !== undefined && !(START_STAGES as readonly string[]).includes(start)) {
+    console.error(`--start must be one of: ${START_STAGES.join(', ')}`)
+    return 2
+  }
+  // `--until prepare` still restores (prepare does it), so it checks a fixture applies for free.
+  if (
+    start !== undefined &&
+    values.until !== undefined &&
+    values.until !== 'prepare' &&
+    STAGES.indexOf(values.until as StageName) < STAGES.indexOf(start as StageName)
+  ) {
+    console.error(
+      `--until ${values.until} comes before --start ${start}; those stages are restored`,
+    )
+    return 2
   }
   const permission = values.permission ?? 'auto'
   if (!['auto', 'full', 'judged'].includes(permission)) {
@@ -126,6 +161,27 @@ async function main(argv: string[]): Promise<number> {
       }
       const scenarioName = values.scenario ?? DEFAULT_SCENARIO
       const scenario = loadScenario(scenarioName)
+      // Checked before an hour of setup: the fixture has to cover every stage it stands in for.
+      let fixture: State['fixture']
+      if (start !== undefined) {
+        const dir = fixtureDir(
+          values.fixture === undefined ? scenarioName : fromCallerIfPath(values.fixture),
+        )
+        try {
+          const loaded = loadFixture(dir)
+          if (loaded.scenario !== scenarioName)
+            throw new Error(`${dir} was captured from ${loaded.scenario}, not ${scenarioName}`)
+          const missing = stagesBefore(start as StageName, scenario).filter(
+            (stage) => !loaded.stages.some((entry) => entry.stage === stage),
+          )
+          if (missing.length > 0)
+            throw new Error(`${dir} has no ${missing.join(', ')}; capture a run that passed them`)
+        } catch (error) {
+          console.error(error instanceof Error ? error.message : String(error))
+          return 2
+        }
+        fixture = { dir, start: start as StageName }
+      }
       const workdir =
         values.workdir === undefined
           ? join(homedir(), '.vinta-e2e', `${scenarioName}-${stamp()}`)
@@ -144,6 +200,7 @@ async function main(argv: string[]): Promise<number> {
         stages: {},
         notes: [],
         ...(values.desktop === true ? { desktop: { binary: '' } } : {}),
+        ...(fixture === undefined ? {} : { fixture }),
       }
       saveState(workdir, state)
       return execute({
@@ -174,6 +231,23 @@ async function main(argv: string[]): Promise<number> {
         permission,
         until: values.until,
       })
+    }
+    case 'capture': {
+      const workdir = positionals[0] === undefined ? undefined : fromCaller(positionals[0])
+      const state = workdir === undefined ? null : loadState(workdir)
+      if (workdir === undefined || state === null) {
+        console.error('capture needs the work directory of a run that passed its plan stage')
+        return 2
+      }
+      const out = fixtureDir(
+        values.fixture === undefined ? state.scenario : fromCallerIfPath(values.fixture),
+      )
+      const log = new Log(workdir)
+      const fixture = await capture(workdir, state, loadScenario(state.scenario), out, log)
+      log.info(
+        `captured ${fixture.stages.map((entry) => entry.stage).join(', ')} into ${describeFixture(out)}`,
+      )
+      return 0
     }
     case 'edit': {
       const workdir = positionals[0] === undefined ? undefined : fromCaller(positionals[0])
@@ -379,8 +453,30 @@ async function executeLocked({
         state.project,
         { maestro: state.maestroTarball, tab: state.tabTarball },
         log,
-        { installSkills: state.desktop === undefined },
+        {
+          // A restored setup brings its own skills; the bootstrap skills would only collide with them.
+          installSkills: state.desktop === undefined && state.fixture === undefined,
+          // The version the fixture's patches were made against, so they apply.
+          prototypeLab:
+            state.fixture === undefined
+              ? null
+              : fixturePrototypeLab(state.fixture.dir, loadFixture(state.fixture.dir)),
+        },
       )
+      if (state.fixture !== undefined) {
+        const { dir, start } = state.fixture
+        log.info(`restoring the stages before ${start} from ${describeFixture(dir)}`)
+        await restore(dir, loadFixture(dir), stagesBefore(start, scenario), state, workdir, log)
+        for (const stage of STAGES.slice(STAGES.indexOf('bootstrap'), STAGES.indexOf(start))) {
+          // What the scenario skips stays skipped; everything else before `start` was restored.
+          state.stages[stage] ??= {
+            status: 'skipped',
+            startedAt: new Date().toISOString(),
+            seconds: 0,
+          }
+        }
+        save()
+      }
     },
     async bootstrap() {
       if (state.desktop !== undefined) {

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": "arch-20261208-c7130f",
+  "answers": [
+    {
+      "decision_id": "D1",
+      "status": "answered",
+      "values": [
+        "node-sqlite"
+      ]
+    },
+    {
+      "decision_id": "D2",
+      "status": "answered",
+      "values": [
+        "per-aggregate"
+      ]
+    },
+    {
+      "decision_id": "D3",
+      "status": "answered",
+      "values": [
+        "layout-plus-resources"
+      ]
+    },
+    {
+      "decision_id": "D4",
+      "status": "answered",
+      "values": [
+        "lib-and-components"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:24:07.736Z"
+}
