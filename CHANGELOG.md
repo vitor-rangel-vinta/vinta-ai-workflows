@@ -11,6 +11,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Maestro's run coordinator decides a question nobody answers.** An
+  agent's question left to a person now waits `--decide-after` (default 30
+  minutes; `off` waits for a person as before), and then the coordinator is
+  woken to decide it. A question whose answer acts outside the repository
+  (production, real data, an account, credentials, money) still waits for a
+  person. `run` and `ui` take the flag, a resume keeps it, and the UI's
+  **Start run** confirm step sets it per run. The coordinator's answers are
+  listed on the plan's pull request, as before.
+
 - **Maestro pairs with phones and tablets (SPEC §25).** `vinta-ai-maestro ui
   --announce` publishes the daemon on the local network as
   `_vinta-maestro._tcp` and binds `0.0.0.0`, and `--pair` prints a pairing QR
@@ -29,7 +38,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   you don't trust, reach it over a tunnel that encrypts. `bonjour-service`
   and `uqr` are new runtime dependencies of `vinta-ai-maestro`. A companion
   app for iOS, iPadOS and Android is in the repo
-  (`packages/vinta-maestro-app`, not published); its Needs you inbox and
+  (`packages/vinta-ai-maestro-mobile-app`, not published); its Needs you inbox and
   notifications read `GET /api/attention`, and a notification shows what
   needs doing (the phase or feature, and the agent's question). The phone's
   own settings decide whether a locked screen shows that text.
@@ -604,7 +613,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   review-loop sections. The rules are unchanged. A
   cold implementer prompt is about 44% smaller, a fixer's 49%, a review's 28%
   and a continued turn's 47%.
-
 - **A phase's review pass starts from the brief and the code.** The review
   chore's prompt now tells the implementer to hand the reviewer, on its first
   pass, only the diff scope, the phase brief, the plan-level sections, the
@@ -613,11 +621,18 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   adds no account of what it built and no known weak spots. Later passes may
   carry the round's commit and the reasons for each rejected finding. The rule
   is in the prompt, not enforced by maestro.
-
 - **Implementers are told that tests exercise the source, never the built
   app.** No test may import, serve or read the build output, so the suite
   passes on a fresh checkout before anything is built.
-
+- **Maestro's run coordinator decides questions about the code.** It
+  answers an agent's question about the code at once, even one the spec
+  leaves open, instead of leaving it to a person. It may now also reshape
+  the plan to match a decision under the default authority: add or remove
+  phases, change dependency edges, and change a phase's brief, name and
+  touch list. The base branch, pipelines, chores, the plan documents and
+  checks stay off limits, and a deferred phase's condition still needs
+  `--coordinator-authority full`. Everything it decides reaches you on the
+  plan's pull request before it merges.
 - **Maestro's interview page keeps the agent's chat in view and shows
   when the agent is working.** On a New feature session (spec, prototype,
   architecture, plan and setup), the agent's chat is a column beside the
@@ -647,7 +662,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   spinner. The browser and Maestro Desktop show the same page. The design
   system gains a `Spinner` and an indeterminate `Progress`
   (`value={null}`).
-
 - **Every feature has its own folder under `ai-plans/`.** `create-spec`
   creates `ai-plans/<date>-<feature>/`, and the spec, the plan, the
   workflow, the reviews and the run's tracking for that feature are all
@@ -664,7 +678,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file. `vinta-migrate-plans-specs` now proposes moving flat files into
   their folder, with the workflow, review and tracking beside them and the
   workflow's `plan_ref` rewritten. Run it when you want the new layout.
-
 - **`create-spec`'s Open questions say when each answer is needed**:
   before planning, before implementation, or before launch.
 - **`commands.lint` is optional in `.vinta-ai-workflows.yaml`.** A project

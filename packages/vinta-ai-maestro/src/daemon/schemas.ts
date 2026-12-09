@@ -288,6 +288,15 @@ export const StartRunRequestSchema = z
     workflow: z.string().min(1).optional(),
     /** A run id from `GET /api/runs`. */
     resume: z.string().min(1).optional(),
+    /**
+     * `--decide-after` for this run, over the `ui` command's own: how long an
+     * agent's question waits for a person before the run coordinator decides
+     * it. `30m`, `90s`, `2h`, bare minutes, or `off`.
+     */
+    decide_after: z
+      .string()
+      .regex(/^(off|\d+(s|m|h)?)$/, 'A duration like 30m, 90s or 2h, or off')
+      .optional(),
   })
   .refine(
     (body) => (body.workflow === undefined) !== (body.resume === undefined),

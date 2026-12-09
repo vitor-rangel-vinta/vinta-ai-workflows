@@ -193,13 +193,22 @@ the run, not by its prompt:
 - it may never weaken a check — drop a gate or chore, rewrite a gate command,
   edit a judge gate, change `hooks`, lower `wave_gates` — whatever authority
   it has;
-- it answers the questions `--retry-after` could answer and its own holds,
-  never one you are holding;
-- it may pause the run; it may not stop it, change *what* the plan builds,
-  answer a deferred start or a plan's human gate, or `node step` a pipeline —
-  unless you started the run with **`--coordinator-authority full`**, which
-  lets it do those (phases, dependency edges, briefs, touch lists and
-  deferrals; never a pipeline, chores or the base branch).
+- it answers the questions `--retry-after` could answer, its own holds, and
+  every agent question about the code, even one the spec leaves open; never
+  one you are holding;
+- it leaves to you an agent question whose answer acts outside the
+  repository (production, real data, an account, credentials, money) or that
+  the spec names somebody to decide. If you have not answered one of the
+  second kind after **`--decide-after`** (30 minutes by default; `off` waits
+  for you), it decides it. The UI's **Start run** sets this per run;
+- it may reshape the plan to match a decision it takes: phases, dependency
+  edges, a phase's brief, name and touch list. Never a pipeline, chores, the
+  base branch or the plan documents. Everything it decides is listed on the
+  plan's pull request, which you review before it merges;
+- it may pause the run; it may not stop it, change a deferred phase's
+  condition, answer a deferred start or a plan's human gate, or `node step` a
+  pipeline — unless you started the run with
+  **`--coordinator-authority full`**, which lets it do those.
 
 ### A run is a background job
 
