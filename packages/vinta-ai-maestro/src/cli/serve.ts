@@ -46,7 +46,7 @@
  */
 import { closeSync, writeSync } from 'node:fs'
 import { hostname, networkInterfaces } from 'node:os'
-import { basename, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { renderUnicodeCompact } from 'uqr'
 
@@ -87,6 +87,7 @@ import { resolveWorkflow } from '../config/resolve.ts'
 import { AuthoringHost } from '../authoring/host.ts'
 import { workflowsCliFrom } from '../authoring/install.ts'
 import { PrototypeServers } from '../authoring/prototype-server.ts'
+import { CANVAS_LOG, ReviewCanvas } from '../integration/review-canvas.ts'
 import { FAILED, OK, USAGE, type Io } from './io.ts'
 import { storeFor } from './paths.ts'
 import { jobArgs, resumeRefusal, toRunPolicy, type JobTarget, type RunPolicy } from './policy.ts'
@@ -563,6 +564,13 @@ export async function serveCommand(
       : { attention: createOsAttentionSink({ ...(deps.notifier === undefined ? {} : { notifier: deps.notifier }), logger: log }) }),
   })
   authoring.recover()
+  // §26: the person's pr-review server, asked where this checkout's reviews are.
+  // Nothing starts here; the Features page's button does that.
+  const reviewCanvas = new ReviewCanvas({
+    repoDir: bind.repoPath,
+    logFile: join(storeFor(bind.repoPath), CANVAS_LOG),
+    logger: log,
+  })
   const project = basename(bind.repoPath)
   // §25: paired phones and tablets. Every code and token it mints is a secret.
   const devices = new DeviceRegistry({
@@ -602,6 +610,7 @@ export async function serveCommand(
         authoring,
         attention,
         devices,
+        reviewCanvas,
         // A live run's traffic goes to its job. Read per request, so a run
         // started — or ended — after this process came up is routed correctly
         // without anyone telling it.
@@ -722,6 +731,7 @@ export async function serveCommand(
     uninstallCrashHandlers()
     attention.stop()
     await authoring.shutdown()
+    await reviewCanvas.stop()
     await daemon.close()
     log.info('serve.stopped')
     reportLogFailures(logging.sink, io)

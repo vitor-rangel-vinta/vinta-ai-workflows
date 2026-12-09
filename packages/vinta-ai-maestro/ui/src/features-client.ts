@@ -9,9 +9,13 @@ import type { z } from 'zod'
 import {
   ErrorResponseSchema,
   FeatureDocumentResponseSchema,
+  CanvasStatusSchema,
   FeatureListResponseSchema,
+  PullRequestListResponseSchema,
+  type CanvasStatus,
   type FeatureDocumentResponse,
   type FeatureListResponse,
+  type PullRequestListResponse,
 } from '../../src/daemon/schemas.ts'
 import { currentToken } from './token.ts'
 
@@ -28,6 +32,10 @@ export class FeatureRefused extends Error {
 export interface FeaturesClient {
   readonly list: () => Promise<FeatureListResponse>
   readonly document: (id: string, name: string) => Promise<FeatureDocumentResponse>
+  /** §26: every pull request maestro opened, and where their review canvases are served. */
+  readonly pullRequests: () => Promise<PullRequestListResponse>
+  /** §26: adds the project to the person's pr-review server, starting one when none runs. */
+  readonly startCanvas: () => Promise<CanvasStatus>
 }
 
 export function createFeaturesClient(origin: string, token: string): FeaturesClient {
@@ -35,10 +43,12 @@ export function createFeaturesClient(origin: string, token: string): FeaturesCli
     list: () => call('/api/features', FeatureListResponseSchema),
     document: (id, name) =>
       call(`/api/features/${encodeURIComponent(id)}/documents/${encodeURIComponent(name)}`, FeatureDocumentResponseSchema),
+    pullRequests: () => call('/api/pull-requests', PullRequestListResponseSchema),
+    startCanvas: () => call('/api/pr-review/start', CanvasStatusSchema, 'POST'),
   }
 
-  async function call<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-    const response = await fetch(`${origin}${path}`, { headers: { authorization: `Bearer ${token}` } })
+  async function call<T>(path: string, schema: z.ZodType<T>, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+    const response = await fetch(`${origin}${path}`, { method, headers: { authorization: `Bearer ${token}` } })
     if (!response.ok) throw await refusal(response)
     const parsed = schema.safeParse(await response.json())
     if (!parsed.success) throw new Error(`${path}: response did not match the daemon schema`)

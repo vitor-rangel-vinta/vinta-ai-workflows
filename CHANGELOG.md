@@ -11,6 +11,27 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Maestro lists a feature's pull requests, and opens each one's review
+  canvas (SPEC §26).** A feature's card on the Features page now shows every
+  pull request maestro opened for it as a stack: the PRs of its shared stages,
+  then each run's plan PR with its phase and integration PRs under it, a PR
+  under the one whose branch it targets. Each row links to the PR and shows
+  whether it is open, a draft, merged or closed, which `gh` answers a moment
+  after the page loads. With
+  [PR Review Canvas](https://github.com/vintasoftware/pr-review-canvas)
+  installed (`npm install -g @vintasoftware/pr-review-canvas`; maestro prints
+  the command and never runs it), **Start review server** adds the project to
+  your `pr-review` server, starting one only if none runs, and every row gets
+  **Review canvas**. A server you already ran is never stopped; one maestro
+  started ends with `ui` and logs to `.vinta-ai-maestro/pr-review.log`. In
+  Maestro Desktop the canvas opens in the app's window, in a **Review** tab
+  beside **Maestro** and **Prototype**, in a webview that holds no token and
+  stays on the project's own path of the review server. New routes:
+  `GET /api/pull-requests`, `GET /api/pr-review` and
+  `POST /api/pr-review/start` (the operator's token only). A page opened from
+  another machine lists the pull requests without canvases, since the review
+  server is loopback-only.
+
 - **Maestro starts a prototype, an architecture or a plan from the Features
   page.** **New feature** is now a split button: one click still starts a
   spec, and its menu holds **New Prototype**, **New Architecture Plan** and

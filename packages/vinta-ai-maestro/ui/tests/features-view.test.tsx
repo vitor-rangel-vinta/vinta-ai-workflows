@@ -6,15 +6,16 @@
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { AuthoringIndex, AuthoringRecord, CreateSessionRequest, Reference } from '../../src/authoring/wire.ts'
-import type { FeatureListResponse, PlanListResponse, RunSummary } from '../../src/daemon/schemas.ts'
+import type { CanvasStatus, FeatureListResponse, PlanListResponse, PullRequest, RunSummary } from '../../src/daemon/schemas.ts'
 import { App } from '../src/App.tsx'
 import type { ArchitecturesClient } from '../src/architectures-client.ts'
 import type { AuthoringClient } from '../src/authoring-client.ts'
 import { createClient } from '../src/client.ts'
 import { joinFeatures } from '../src/Features.tsx'
 import { newArtifactRequest } from '../src/NewArtifact.tsx'
-import type { FeaturesClient } from '../src/features-client.ts'
+import { FeatureRefused, type FeaturesClient } from '../src/features-client.ts'
 import type { PlansClient } from '../src/plans-client.ts'
+import { canvasHref, onLoopback, type StackNode, stackPullRequests } from '../src/pull-requests.ts'
 import { startStubDaemon, type StubDaemon } from './stub-daemon.ts'
 
 // Radix's checkbox measures itself with ResizeObserver when it sits in a form, and jsdom has none.
@@ -92,7 +93,84 @@ const session = (overrides: Partial<AuthoringRecord> = {}): AuthoringRecord => (
   ...overrides,
 })
 
+const P = (name: string): string => `plan/${ID}/${name}`
+const pull = (number: number, overrides: Partial<PullRequest> = {}): PullRequest => ({
+  url: `https://github.com/acme/shop/pull/${String(number)}`,
+  number,
+  kind: 'phase',
+  base: 'main',
+  head: P(`phase-${String(number)}`),
+  run: { runId: 'run-0', workflowId: ID, nodeId: `p${String(number)}`, name: `Phase ${String(number)}` },
+  stage: null,
+  state: 'open',
+  draft: false,
+  ...overrides,
+})
+
+/** A shared spec, then a run: two phases stacked, an integration branch beside them, and the plan PR. */
+const PULLS: readonly PullRequest[] = [
+  pull(11, { head: P('phase-p1') }),
+  pull(12, { base: P('phase-p1'), head: P('phase-p2'), state: 'merged' }),
+  pull(13, { kind: 'integration', head: P('integ-p3') }),
+  pull(14, { kind: 'plan', head: P('wave-2'), run: { runId: 'run-0', workflowId: ID, nodeId: null, name: null }, draft: true }),
+  pull(9, { kind: 'stage', base: 'main', head: `spec/${ID}`, run: null, stage: { session: 'spec-20261130-cccccc', stage: 'spec' } }),
+]
+
+const SERVER = { origin: 'http://localhost:3010', basePath: '/r/acme/shop/' }
+const CANVAS: CanvasStatus = { installed: true, install: 'npm install -g @vintasoftware/pr-review-canvas', server: null }
+
+describe('stackPullRequests', () => {
+  const shape = (nodes: readonly StackNode[]): unknown[] =>
+    nodes.map((node) => (node.children.length === 0 ? node.pr.number : [node.pr.number, shape(node.children)]))
+
+  test('puts each PR under the one whose head is its base, and a run under its plan PR', () => {
+    // The stage PR leads; the run's unstacked PRs hang from the plan PR that lands them.
+    expect(shape(stackPullRequests(PULLS))).toEqual([9, [14, [[11, [12]], 13]]])
+  })
+
+  test('with no plan PR the run’s own stacks are the roots, and a re-run’s row replaces the first', () => {
+    const again = pull(11, { head: P('phase-p1'), state: 'merged', run: { runId: 'run-1', workflowId: ID, nodeId: 'p11', name: 'Phase 11' } })
+    const stack = stackPullRequests([...PULLS.filter((pr) => pr.kind !== 'plan'), again])
+    expect(shape(stack)).toEqual([9, [11, [12]], 13])
+    expect(stack[1]?.pr.state).toBe('merged')
+  })
+
+  test('two branches based on each other still show', () => {
+    const loop = [pull(1, { base: 'b', head: 'a', run: null }), pull(2, { base: 'a', head: 'b', run: null })]
+    const numbers = (nodes: readonly StackNode[]): number[] =>
+      nodes.flatMap((node) => [node.pr.number as number, ...numbers(node.children)])
+    expect(numbers(stackPullRequests(loop)).sort()).toEqual([1, 2])
+  })
+
+  test('only a page on the daemon’s own computer is offered canvases', () => {
+    expect(['localhost', '127.0.0.1', '[::1]', 'maestro.localhost'].map((host) => onLoopback(host))).toEqual([true, true, true, true])
+    expect(['192.168.1.4', 'maestro.example.com', 'localhost.example.com'].map((host) => onLoopback(host))).toEqual([false, false, false])
+  })
+
+  test('a canvas link carries the theme in the canvas’s own words', () => {
+    expect(canvasHref(SERVER, 12, 'system')).toBe('http://localhost:3010/r/acme/shop/review/12?theme=auto')
+    expect(canvasHref(SERVER, 12, 'dark')).toBe('http://localhost:3010/r/acme/shop/review/12?theme=dark')
+  })
+})
+
 describe('joinFeatures', () => {
+  test('joins a run’s PRs by its workflow and a stage’s by its session, finished or not', () => {
+    const spec = session({ id: 'spec-20261130-cccccc', skill: 'create-spec', inputs: {}, status: 'done', artifacts: [`ai-plans/${ID}/2026-12-01-ORDER_TAGS_SPEC.md`] })
+    const stray = pull(30, { run: { runId: 'x', workflowId: 'no-such-feature', nodeId: 'p', name: null } })
+    const { rows } = joinFeatures({
+      features: FOLDERS,
+      plans: [PLAN],
+      architectures: [],
+      sessions: [spec],
+      // The run that opened them has ended, and is no longer the row's run.
+      runs: [run({ runId: 'run-0', status: 'done' })],
+      pullRequests: [...PULLS, stray],
+    })
+    expect(rows[0]?.run).toBe(null)
+    expect(rows[0]?.pullRequests.map((pr) => pr.number)).toEqual([11, 12, 13, 14, 9])
+    expect(rows[1]?.pullRequests).toEqual([])
+  })
+
   test('joins the plan, the live run and the open sessions to their folder', () => {
     const spec = session({ id: 'spec-20261202-aaaaaa', skill: 'create-spec', inputs: {}, status: 'awaiting_answers' })
     const { rows, pending } = joinFeatures({
@@ -132,6 +210,9 @@ afterEach(async () => {
   daemon = null
   window.location.hash = ''
   delete (globalThis as { __VINTA_AI_MAESTRO__?: unknown }).__VINTA_AI_MAESTRO__
+  pulls = []
+  canvas = null
+  starts = 0
 })
 
 const SPEC_PATH = `ai-plans/${ID}/2026-12-01-ORDER_TAGS_SPEC.md`
@@ -150,10 +231,22 @@ const REFERENCES: readonly Reference[] = [
 /** What the start forms sent, so a test can read the request back. */
 let created: CreateSessionRequest[] = []
 
+/** What `/api/pull-requests` answers in these tests, and how often the review server was asked for. */
+let pulls: readonly PullRequest[] = []
+let canvas: CanvasStatus | null = null
+let starts = 0
+
 function doubles(setUp = true, index: Partial<AuthoringIndex> = {}) {
   const features: FeaturesClient = {
     list: async () => FOLDERS,
     document: async (id, name) => ({ id, name, path: `ai-plans/${id}/${name}`, kind: 'spec', text: '# Order tags\n\nTag orders.' }),
+    pullRequests: async () => ({ pullRequests: [...pulls], canvas }),
+    startCanvas: async () => {
+      starts += 1
+      if (canvas === null || !canvas.installed) throw new FeatureRefused('cli_missing')
+      canvas = { ...canvas, server: SERVER }
+      return canvas
+    },
   }
   const plans = { list: async () => [PLAN] } as unknown as PlansClient
   const architectures = { list: async () => [] } as unknown as ArchitecturesClient
@@ -207,6 +300,55 @@ test('the bar has two sections, and Features is the home page', async () => {
   // New feature is the page's action now, and the runs list is a link from it.
   expect(within(page.container).getByRole('link', { name: 'New feature' }).getAttribute('href')).toBe('#/authoring')
   expect(within(page.container).getByRole('link', { name: 'All runs' }).getAttribute('href')).toBe('#/runs')
+})
+
+describe('a feature’s pull requests', () => {
+  const card = (page: { container: HTMLElement }) => page.container.querySelector(`[data-feature="${ID}"]`) as HTMLElement
+
+  test('show as a stack with each one’s state, and no canvas link until a server is known', async () => {
+    pulls = PULLS.filter((pr) => pr.stage === null)
+    canvas = CANVAS
+    const page = await renderApp('')
+    await waitFor(() => expect(card(page).querySelector('[data-pull-requests="4"]')).not.toBe(null))
+    const stack = card(page).querySelector('[data-pull-requests]') as HTMLElement
+    expect(stack.querySelector('summary')?.textContent).toBe('4 pull requests · 3 open')
+    // The plan PR is the root, and the second phase sits under the first.
+    const plan = stack.querySelector('[data-pr-kind="plan"]') as HTMLElement
+    expect(plan.parentElement?.parentElement).toBe(stack)
+    expect(plan.querySelector('[data-pr="11"] [data-pr="12"]')).not.toBe(null)
+    expect(within(plan.querySelector('[data-pr="12"]') as HTMLElement).getByText('merged')).not.toBe(null)
+    // A draft says so in place of "open".
+    expect(plan.querySelector(':scope > div .chip')?.textContent).toBe('draft')
+    const link = plan.querySelector('[data-pr="11"] [data-action="open-pr"]') as HTMLAnchorElement
+    expect([link.getAttribute('href'), link.target, link.rel]).toEqual(['https://github.com/acme/shop/pull/11', '_blank', 'noreferrer'])
+    expect(page.container.querySelector('[data-action="open-canvas"]')).toBe(null)
+
+    // Nothing was started by listing; the button starts it, and the links appear.
+    expect(starts).toBe(0)
+    fireEvent.click(page.container.querySelector('[data-action="canvas-start"]') as Element)
+    await waitFor(() => expect(page.container.querySelector('[data-action="open-canvas"]')).not.toBe(null))
+    expect(starts).toBe(1)
+    const open = plan.querySelector('[data-pr="11"] [data-action="open-canvas"]') as HTMLAnchorElement
+    expect(open.getAttribute('href')).toMatch(/^http:\/\/localhost:3010\/r\/acme\/shop\/review\/11\?theme=(auto|light|dark)$/)
+    expect(open.target).toBe('_blank')
+    expect(page.container.querySelector('[data-canvas]')).toBe(null)
+  })
+
+  test('without the CLI the page prints the install command and offers no start', async () => {
+    pulls = PULLS
+    canvas = { ...CANVAS, installed: false }
+    const page = await renderApp('')
+    await waitFor(() => expect(page.container.querySelector('[data-canvas="missing"]')).not.toBe(null))
+    expect(page.container.querySelector('[data-canvas="missing"]')?.textContent).toContain('npm install -g @vintasoftware/pr-review-canvas')
+    expect(page.container.querySelector('[data-action="canvas-start"]')).toBe(null)
+  })
+
+  test('a project with no pull requests says nothing about canvases', async () => {
+    canvas = CANVAS
+    const page = await renderApp('')
+    await waitFor(() => expect(card(page)).not.toBe(null))
+    expect(page.container.querySelector('[data-canvas], [data-pull-requests]')).toBe(null)
+  })
 })
 
 test("a feature's document opens on its own page", async () => {

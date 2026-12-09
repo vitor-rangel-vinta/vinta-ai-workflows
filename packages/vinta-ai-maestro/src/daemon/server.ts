@@ -33,6 +33,8 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AttentionFeed } from '../attention/feed.ts'
 import type { AuthoringHost } from '../authoring/host.ts'
+import type { ReviewCanvas } from '../integration/review-canvas.ts'
+import type { Forge } from '../landing/land.ts'
 import type { Journal } from '../journal/journal.ts'
 import { errorFields, nullLogger, type Logger } from '../log/index.ts'
 import type { Monitor } from '../monitor/monitor.ts'
@@ -90,6 +92,10 @@ export interface DaemonOptions {
   readonly logger?: Logger
   /** §21's hosted authoring sessions, for the `ui`. */
   readonly authoring?: AuthoringHost
+  /** §26's PR Review Canvas bridge, for the `ui`. */
+  readonly reviewCanvas?: ReviewCanvas
+  /** Who is asked whether a listed PR is still open (§26). `gh` when omitted. */
+  readonly forge?: Forge
   /** §25's paired devices, for the `ui`. Told where the listener bound once it has. */
   readonly devices?: DeviceRegistry
   /** §9.1's project-wide attention feed, for the `ui`. Enables `/api/attention` and the attention token. */
@@ -175,6 +181,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     ...(options.upstream === undefined ? {} : { upstream: options.upstream }),
     ...(options.authoring === undefined ? {} : { authoring: options.authoring }),
     ...(options.devices === undefined ? {} : { devices: options.devices }),
+    ...(options.reviewCanvas === undefined ? {} : { reviewCanvas: options.reviewCanvas }),
+    ...(options.forge === undefined ? {} : { forge: options.forge }),
     ...(options.attention === undefined || attentionToken === null
       ? {}
       : { attention: options.attention, attentionToken }),

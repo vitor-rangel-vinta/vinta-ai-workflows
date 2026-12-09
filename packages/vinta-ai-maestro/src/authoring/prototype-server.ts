@@ -67,7 +67,8 @@ export async function freePort(from = FIRST_PORT): Promise<number> {
   return 0
 }
 
-function killTree(child: ChildProcess): void {
+/** Ends a child and everything it started. */
+export function killTree(child: ChildProcess): void {
   if (child.pid === undefined || child.exitCode !== null) return
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
