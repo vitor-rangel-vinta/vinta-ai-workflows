@@ -13,10 +13,16 @@
  * show, and a refusal there (`environment`, `provision`) is only reported to a
  * request still waiting for it. A bare "Starting the run…" for fifteen seconds
  * read as a page that had stopped.
+ *
+ * **The confirm step sets when the coordinator decides.** An agent's question
+ * waits this long for a person before the run coordinator is woken to decide
+ * it (`--decide-after`). "The ui's setting" sends nothing, so the job takes the
+ * `ui` command's flag, or the default of 30 minutes.
  */
 import { PlayIcon } from 'lucide-react'
 import { useEffect, useState, type ReactElement } from 'react'
 import { Button } from 'vinta-design-system/ui/button'
+import { NativeSelect, NativeSelectOption } from 'vinta-design-system/ui/native-select'
 import { WorkflowRefused, type WorkflowClient } from './editor-client.ts'
 
 /** `POST /api/runs`'s refusal codes, in the operator's words. */
@@ -27,6 +33,16 @@ const REFUSALS: Readonly<Record<string, string>> = {
   environment: 'The run did not start. Its job log says why: `vinta-ai-maestro logs`.',
   provision: 'The lanes could not be provisioned. `vinta-ai-maestro doctor` says why.',
 }
+
+/** The choices for `--decide-after`; `''` sends none. */
+const DECIDE_AFTER: readonly { readonly value: string; readonly label: string }[] = [
+  { value: '', label: 'the ui’s setting' },
+  { value: '15m', label: '15 minutes' },
+  { value: '30m', label: '30 minutes' },
+  { value: '1h', label: '1 hour' },
+  { value: '4h', label: '4 hours' },
+  { value: 'off', label: 'never: wait for a person' },
+]
 
 export function StartRun({
   workflows,
@@ -42,6 +58,7 @@ export function StartRun({
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [waited, setWaited] = useState(0)
+  const [decideAfter, setDecideAfter] = useState('')
 
   useEffect(() => {
     if (!starting) return
@@ -55,7 +72,7 @@ export function StartRun({
     setStarting(true)
     setError(null)
     try {
-      const runId = await workflows.start(workflowId)
+      const runId = await workflows.start(workflowId, decideAfter === '' ? {} : { decideAfter })
       location.hash = `#/runs/${encodeURIComponent(runId)}`
     } catch (reason: unknown) {
       setError(
@@ -78,7 +95,24 @@ export function StartRun({
               provisioning a worktree per lane. Its monitor opens once the run is under way.
             </span>
           ) : (
-            <span>Start a run with the default flags?</span>
+            <>
+              <span>Start a run? The coordinator decides a question nobody answers after</span>
+              <NativeSelect
+                size="sm"
+                aria-label="When the coordinator decides a question nobody answered"
+                title="An agent's question waits this long for a person before the run coordinator decides it. Its decisions are listed on the plan's pull request."
+                data-field="decide-after"
+                className="text-[13px]"
+                value={decideAfter}
+                onChange={(event) => setDecideAfter(event.target.value)}
+              >
+                {DECIDE_AFTER.map((choice) => (
+                  <NativeSelectOption key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </>
           )}
           <Button
             type="button"

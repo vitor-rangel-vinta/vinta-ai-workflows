@@ -104,6 +104,12 @@ export interface StartRunOptions {
    */
   readonly retryAfterMs?: number
   /**
+   * How long an agent's question waits for a person before the coordinator is
+   * woken to decide it (`--decide-after`). `null` never wakes it; absent is
+   * `DEFAULT_DECIDE_AFTER_MS`.
+   */
+  readonly decideAfterMs?: number | null
+  /**
    * Pick up a run the journal already holds instead of creating one.
    *
    * The caller has already established that the run exists and read its frozen
@@ -685,7 +691,14 @@ export async function startRun(options: StartRunOptions): Promise<StartRunResult
           runId,
           workflow: () => current,
           coordinator,
-          ...(options.watchdog === undefined ? {} : { triggers: options.watchdog }),
+          ...(options.watchdog === undefined && options.decideAfterMs === undefined
+            ? {}
+            : {
+                triggers: {
+                  ...options.watchdog,
+                  ...(options.decideAfterMs === undefined ? {} : { decideAfterMs: options.decideAfterMs }),
+                },
+              }),
           ...(options.watchdog?.tickMs === undefined ? {} : { tickMs: options.watchdog.tickMs }),
           ...(options.watchdog?.cooldownMs === undefined ? {} : { cooldownMs: options.watchdog.cooldownMs }),
           ...(options.interventionBudget === undefined ? {} : { budget: options.interventionBudget }),

@@ -6,10 +6,15 @@
  * is not where its limits live. Two lines, and everything else is its to
  * change:
  *
- * - **What the plan builds is the operator's.** The set of phases, their
- *   dependencies, briefs, touch lists, base branch, pipeline, a deferred
- *   phase's condition, the plan documents. A coordinator that concludes the
- *   plan is wrong says so in the conversation; it does not rewrite it.
+ * - **The code is the coordinator's to decide; the plan's frame is not.** It
+ *   may reshape the plan to match a decision it takes: phases added or
+ *   removed, dependency edges, a phase's brief, name and touch list. A person
+ *   reviews everything maestro builds before it merges, the coordinator's
+ *   amendments and answers included, so a code decision taken overnight is
+ *   reviewed no worse than one that waited for morning. The base branch, the
+ *   pipelines, the chores and the plan documents stay the operator's, and a
+ *   deferred phase's condition is theirs unless they hand it over
+ *   (`--coordinator-authority full`): it is usually about production, not code.
  * - **A check may only get stricter.** No gate dropped from a phase or from
  *   the defaults, no chore dropped, no gate definition removed, no judge gate
  *   or chore definition edited, no review pipeline touched, `hooks`,
@@ -42,32 +47,11 @@ export interface PolicyIssue {
   readonly message: string
 }
 
-/** Amendment kinds that change what the plan builds. */
-const WHAT_KINDS: ReadonlySet<AmendmentKind> = new Set<AmendmentKind>([
-  'node_added',
-  'node_removed',
-  'dependency_added',
-  'dependency_removed',
-  'dependency_reordered',
-  'base_branch_changed',
-  'pipeline_changed',
-])
+/** Amendment kinds that change the plan's frame: refused under any authority. */
+const FRAME_KINDS: ReadonlySet<AmendmentKind> = new Set<AmendmentKind>(['base_branch_changed', 'pipeline_changed'])
 
 const WAVE_GATES_ORDER = ['off', 'final', 'every'] as const
 
-/**
- * What `--coordinator-authority full` adds: the plan's shape — phases added
- * (a phase split in two), dependency edges, and a phase's brief, name, touch
- * list and deferral. Never a pipeline, the base branch or the plan documents,
- * and never anything below: a check is not weakened under any authority.
- */
-const FULL_KINDS: ReadonlySet<AmendmentKind> = new Set<AmendmentKind>([
-  'node_added',
-  'node_removed',
-  'dependency_added',
-  'dependency_removed',
-  'dependency_reordered',
-])
 
 export interface PolicyOptions {
   /** `run --coordinator-authority`. Absent is `standard`. */
@@ -85,16 +69,10 @@ export function coordinatorRefusals(
     issues.push({ path, message })
   }
   const full = options.authority === 'full'
-  const beyond = full ? '' : ' (allowed under --coordinator-authority full)'
 
   for (const change of diffWorkflows(before, after).changes) {
-    if (full && FULL_KINDS.has(change.kind)) continue
-    if (WHAT_KINDS.has(change.kind)) {
-      refuse(
-        ['nodes', change.node],
-        `${change.kind.replaceAll('_', ' ')} on ${change.node} changes what the plan builds` +
-          (FULL_KINDS.has(change.kind) ? beyond : ''),
-      )
+    if (FRAME_KINDS.has(change.kind)) {
+      refuse(['nodes', change.node], `${change.kind.replaceAll('_', ' ')} on ${change.node} changes the plan's frame`)
     }
   }
 
@@ -106,11 +84,11 @@ export function coordinatorRefusals(
   for (const node of before.nodes) {
     const next = afterNodes.get(node.id)
     if (next === undefined) continue
-    for (const field of ['name', 'prompt_ref', 'touches', 'deferred'] as const) {
-      if (full) break
-      if (!same(node[field], next[field])) {
-        refuse(['nodes', node.id, field], `${node.id}'s \`${field}\` is the plan's, not the coordinator's${beyond}`)
-      }
+    if (!full && !same(node.deferred, next.deferred)) {
+      refuse(
+        ['nodes', node.id, 'deferred'],
+        `${node.id}'s \`deferred\` is the operator's, not the coordinator's (allowed under --coordinator-authority full)`,
+      )
     }
     for (const gate of dropped(node.gates, next.gates)) {
       refuse(['nodes', node.id, 'gates'], `${node.id} may not lose gate "${gate}"`)

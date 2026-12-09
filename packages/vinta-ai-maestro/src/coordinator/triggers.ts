@@ -78,6 +78,16 @@ export const DEFAULT_INTEGRATION_WAIT_MS = 20 * 60 * 1000
 export const DEFAULT_QUESTION_WAIT_MS = 30 * 60 * 1000
 
 /**
+ * How long an agent's question waits for a person before the coordinator must
+ * decide it (`run --decide-after`). Everything maestro builds reaches a person
+ * as a pull request before it merges, and the coordinator's answers are listed
+ * there (*Decided without a person*), so a code decision the coordinator takes
+ * is reviewed either way. A question that parks a phase overnight is reviewed
+ * no better, and the run is a night late.
+ */
+export const DEFAULT_DECIDE_AFTER_MS = 30 * 60 * 1000
+
+/**
  * A phase waiting on harness capacity this long: a plan window, a rate limit
  * that does not lift. Most of these end by themselves; one that does not may
  * want the run moved to another harness (`switch-harness`).
@@ -165,6 +175,18 @@ export type CoordinatorTrigger =
       readonly choices: readonly string[]
       readonly observedMs: number
     }
+  /**
+   * An agent's question nobody has answered for `decideAfterMs`, whether the
+   * coordinator left it to a person or its turn ended without an answer. The
+   * coordinator is woken to decide it.
+   */
+  | {
+      readonly kind: 'question_overdue'
+      readonly key: string
+      readonly nodeId: string
+      readonly effectId: string
+      readonly observedMs: number
+    }
   /** A phase in `waiting_on_capacity` past `DEFAULT_CAPACITY_WAIT_MS`. */
   | {
       readonly kind: 'capacity_wait'
@@ -197,6 +219,11 @@ export interface TriggerOptions {
   readonly integrationWaitMs?: number
   readonly questionWaitMs?: number
   readonly capacityWaitMs?: number
+  /**
+   * How long an agent's question waits for a person before the coordinator is
+   * woken to decide it. `null` never wakes it (`--decide-after off`).
+   */
+  readonly decideAfterMs?: number | null
   /** A single uncached run this long reads as a cold lane (`DEFAULT_COLD_RUN_MS`). */
   readonly coldRunMs?: number
   /**
@@ -229,6 +256,7 @@ export function triggersFrom(
   const integrationWaitMs = options.integrationWaitMs ?? DEFAULT_INTEGRATION_WAIT_MS
   const questionWaitMs = options.questionWaitMs ?? DEFAULT_QUESTION_WAIT_MS
   const capacityWaitMs = options.capacityWaitMs ?? DEFAULT_CAPACITY_WAIT_MS
+  const decideAfterMs = options.decideAfterMs === undefined ? DEFAULT_DECIDE_AFTER_MS : options.decideAfterMs
   const coldRunMs = options.coldRunMs ?? DEFAULT_COLD_RUN_MS
 
   const found: CoordinatorTrigger[] = []
@@ -323,6 +351,15 @@ export function triggersFrom(
         observedMs,
       })
     }
+    if (asked.kind === 'agent' && decideAfterMs !== null && observedMs >= decideAfterMs) {
+      found.push({
+        kind: 'question_overdue',
+        key: `overdue:${nodeId}:${asked.effectId}@${asked.since}`,
+        nodeId,
+        effectId: asked.effectId,
+        observedMs,
+      })
+    }
   }
 
   for (const [nodeId, since] of statusSince(events, 'waiting_on_capacity')) {
@@ -409,15 +446,27 @@ function describeTrigger(trigger: CoordinatorTrigger): string {
       )
     case 'question_waiting':
       return trigger.questionKind === 'agent'
-        ? `- phase ${trigger.nodeId}'s agent stopped to ask for a decision (${trigger.effectId}). No timer ` +
-            'answers it. Read the questions on the phase (`node`), and answer them (`node answer`) only when ' +
-            'the plan, the spec or a decision already made settles them; a question the spec leaves open, or ' +
-            'names as somebody\u2019s to decide, is a person\u2019s: leave it to them with `node defer` ' +
-            '(give the reason), and say so'
+        ? `- phase ${trigger.nodeId}'s agent stopped to ask for a decision (${trigger.effectId}). Read the ` +
+            'questions on the phase (`node`). A question about the code is yours to answer (`node answer`, ' +
+            'with the reason), even one the spec leaves open: what the code does, how, where it lives, which ' +
+            'phase\u2019s files it touches. Pick what best fits the spec, the plan and the decisions already ' +
+            'made, and amend the plan when the answer needs another phase\u2019s files or brief. A person ' +
+            'reviews every change before it merges, and sees your answer there. Leave it to a person (`node ' +
+            'defer`, with the reason) only when the answer acts outside the repository (production, real ' +
+            'data, an account, credentials, money, a message to someone) or the spec names who decides it'
         : `- phase ${trigger.nodeId} has waited ${minutes(trigger.observedMs)} minutes on a question ` +
             `(${trigger.effectId}): "${trigger.question}"` +
             `${trigger.choices.length === 0 ? '' : ` [${trigger.choices.join(' | ')}]`}. ` +
             'Nothing moves the phase until it is answered; if no timer will, find out why it was asked'
+    case 'question_overdue':
+      return (
+        `- phase ${trigger.nodeId}'s agent asked for a decision ${minutes(trigger.observedMs)} minutes ago ` +
+        `(${trigger.effectId}) and nobody has answered it. Decide it now (\`node answer\`, with the reason); ` +
+        'do not leave it to a person again. A person reviews every change before it merges and sees your ' +
+        'decision there. Amend the plan when the answer needs another phase\u2019s files or brief. Only a ' +
+        'question whose answer acts outside the repository (production, real data, an account, ' +
+        'credentials, money, a message to someone) stays a person\u2019s: say so, and leave it'
+      )
     case 'capacity_wait':
       return (
         `- phase ${trigger.nodeId} has waited ${minutes(trigger.observedMs)} minutes on harness capacity ` +

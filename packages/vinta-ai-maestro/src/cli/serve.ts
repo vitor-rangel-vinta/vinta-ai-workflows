@@ -96,7 +96,7 @@ export const SERVE_USAGE = `usage: vinta-ai-maestro ui [--repo <dir>] [--host <h
                            [--permission <ask|auto|full|judged>]
                            [--system-one <config.json>]
                            [--on-failure <stop|retry|ask>] [--retries <n>]
-                           [--retry-after <15m>]
+                           [--retry-after <15m>] [--decide-after <30m|off>]
                            [--no-coordinator]
                            [--harness-profile <name>]
                            [--log-level <debug|info|warn|error>] [--log-stderr]
@@ -188,11 +188,21 @@ export const SERVE_USAGE = `usage: vinta-ai-maestro ui [--repo <dir>] [--host <h
                  An attempt that fails faster than the interval doubles the
                  next wait, up to 8x (15m becomes 2h); one that runs at least
                  the interval long puts it back to 15m.
+  --decide-after How long an agent's question (a choice it stopped to ask
+                 about) waits for a person before the run coordinator is woken
+                 to decide it. Defaults to 30m; off never wakes it. The
+                 coordinator answers a question about the code at once, even
+                 one the spec leaves open, and leaves to you one whose answer
+                 acts outside the repository (production, real data, an
+                 account, credentials, money) or that the spec names somebody
+                 to decide; past this wait it decides those too, except the
+                 ones outside the repository. Its answers are listed on the
+                 plan's pull request, which you review before it merges. A run
+                 started from the UI can set its own.
   --agent-answer-after
                  Ignored, and kept so old commands still parse. An agent's own
-                 question (a design choice it stopped to ask about) is never
-                 answered by a timer: it waits for you or the run coordinator,
-                 which is woken for it.
+                 question is never answered by a timer: it waits for you or the
+                 run coordinator, which is woken for it.
   --log-level    How much the daemon records about itself, in
                  .vinta-ai-maestro/logs/daemon.ndjson and in the UI's Logs view.
                  Defaults to info: what it bound, what it refused, every node
@@ -459,6 +469,7 @@ export async function serveCommand(
         'on-failure': { type: 'string' },
         retries: { type: 'string' },
         'retry-after': { type: 'string' },
+        'decide-after': { type: 'string' },
         'agent-answer-after': { type: 'string' },
         'no-intervene': { type: 'boolean' },
         'no-coordinator': { type: 'boolean' },
@@ -793,7 +804,13 @@ export function jobStarter(options: StarterOptions): RunStartPort {
         target = { kind: 'resume', runId: request.runId }
       }
 
-      const launched = await launch(jobArgs(target, { repoPath }, policy, options.log), target.runId)
+      // A run's own `decide_after` over the host's: the job reads it as a flag
+      // given, so its stored policy keeps it for the run's resumes.
+      const runPolicy: RunPolicy =
+        request.decideAfter === undefined
+          ? policy
+          : { ...policy, decideAfter: request.decideAfter, given: { ...policy.given, 'decide-after': request.decideAfter } }
+      const launched = await launch(jobArgs(target, { repoPath }, runPolicy, options.log), target.runId)
       if (!launched.ok) {
         log.warn('run.job_refused', { run: target.runId, kind: request.kind })
         return {
