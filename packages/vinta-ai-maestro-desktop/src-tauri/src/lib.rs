@@ -7,10 +7,11 @@
 //! app's one window beside the project list.
 //!
 //! **One window, several webviews.** The window's `main` webview is the app's
-//! own page: the project sidebar, and the main area. A project's page and its
-//! prototype viewer are webviews of their own (`project-<id>`, `prototype-<id>`)
-//! placed over the main area, one shown at a time ([`Pages`]); the main
-//! webview's sidebar stays beside whichever is in front.
+//! own page: the project sidebar, and the main area. A project's page, its
+//! prototype viewer and its pull requests' review canvases are webviews of
+//! their own (`project-<id>`, `prototype-<id>`, `review-<id>`) placed over the
+//! main area, one shown at a time ([`Pages`]); the main webview's sidebar stays
+//! beside whichever is in front.
 //!
 //! **Where the tokens are.** A `ui`'s operator token and attention token live in
 //! this process's memory only (a remote project's too: it is pasted again after
@@ -174,6 +175,8 @@ struct ProjectView {
     waiting: usize,
     /// Whether its prototype viewer is open, so the page header offers it.
     prototype: bool,
+    /// Whether a pull request's review canvas is open (maestro SPEC §26).
+    review: bool,
 }
 
 #[derive(Serialize)]
@@ -230,6 +233,7 @@ fn views(app: &AppHandle, shared: &Shared) -> Vec<ProjectView> {
                     .filter(|version| !version.is_empty()),
                 waiting: state.map_or(0, |live| live.items.len()),
                 prototype: app.get_webview(&prototype_label(&project.id)).is_some(),
+                review: app.get_webview(&review_label(&project.id)).is_some(),
             }
         })
         .collect()
@@ -461,27 +465,47 @@ async fn show_project(app: AppHandle, id: String, route: Option<String>) -> Resu
 /// Shows the project's open prototype viewer over the main area.
 #[tauri::command]
 fn show_prototype_page(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, id: String) -> Result<(), String> {
-    let label = prototype_label(&id);
-    if app.get_webview(&label).is_none() {
-        return Err("the prototype is not open".into());
-    }
-    bring_to_front(&app, &state, Some(label));
-    Ok(())
+    show_side_page(&app, &state, prototype_label(&id), "the prototype is not open")
 }
 
 /// Closes the project's prototype viewer, and shows its page if the viewer was in front.
 #[tauri::command]
 async fn close_prototype_page(app: AppHandle, id: String) -> Result<(), String> {
+    close_side_page(&app, &id, prototype_label(&id))
+}
+
+/// Shows the project's open review canvas over the main area.
+#[tauri::command]
+fn show_review_page(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, id: String) -> Result<(), String> {
+    show_side_page(&app, &state, review_label(&id), "no review canvas is open")
+}
+
+/// Closes the project's review canvas, and shows its page if the canvas was in front.
+#[tauri::command]
+async fn close_review_page(app: AppHandle, id: String) -> Result<(), String> {
+    close_side_page(&app, &id, review_label(&id))
+}
+
+/// Shows a project's prototype or review webview, which a link out of its page opened earlier.
+fn show_side_page(app: &AppHandle, shared: &Shared, label: String, missing: &str) -> Result<(), String> {
+    if app.get_webview(&label).is_none() {
+        return Err(missing.into());
+    }
+    bring_to_front(app, shared, Some(label));
+    Ok(())
+}
+
+/// Closes a project's prototype or review webview, and shows its page if that one was in front.
+fn close_side_page(app: &AppHandle, id: &str, label: String) -> Result<(), String> {
     let shared = Arc::clone(app.state::<Arc<Shared>>().inner());
-    let label = prototype_label(&id);
     let was_front = lock(&shared.pages).front.as_deref() == Some(label.as_str());
     if let Some(webview) = app.get_webview(&label) {
         webview.close().map_err(|error| error.to_string())?;
     }
     if was_front {
-        show(&app, &shared, &id, None)?;
+        show(app, &shared, id, None)?;
     }
-    changed(&app);
+    changed(app);
     Ok(())
 }
 
@@ -700,10 +724,10 @@ fn close(app: &AppHandle, shared: &Shared, id: &str) {
     }
 }
 
-/// Closes a project's page and prototype webviews, so its details show in their place.
+/// Closes a project's page, prototype and review webviews, so its details show in their place.
 fn close_pages(app: &AppHandle, shared: &Shared, id: &str) {
     let mut was_front = false;
-    for label in [window_label(id), prototype_label(id)] {
+    for label in [window_label(id), prototype_label(id), review_label(id)] {
         if let Some(webview) = app.get_webview(&label) {
             let _ = webview.close();
         }
@@ -822,7 +846,7 @@ fn update_tray(app: &AppHandle, shared: &Shared) {
 }
 
 // ---------------------------------------------------------------------------
-// Pages: project and prototype webviews over the main area
+// Pages: project, prototype and review webviews over the main area
 // ---------------------------------------------------------------------------
 
 fn window_label(id: &str) -> String {
@@ -833,20 +857,23 @@ fn prototype_label(id: &str) -> String {
     format!("prototype-{id}")
 }
 
+fn review_label(id: &str) -> String {
+    format!("review-{id}")
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FrontPage {
     id: String,
-    /// `project` or `prototype`.
+    /// `project`, `prototype` or `review`.
     page: &'static str,
 }
 
 impl FrontPage {
     fn of(label: &str) -> Option<FrontPage> {
-        if let Some(id) = label.strip_prefix("project-") {
-            return Some(FrontPage { id: id.to_string(), page: "project" });
-        }
-        label.strip_prefix("prototype-").map(|id| FrontPage { id: id.to_string(), page: "prototype" })
+        [("project-", "project"), ("prototype-", "prototype"), ("review-", "review")]
+            .into_iter()
+            .find_map(|(prefix, page)| label.strip_prefix(prefix).map(|id| FrontPage { id: id.to_string(), page }))
     }
 }
 
@@ -895,7 +922,11 @@ fn bring_to_front(app: &AppHandle, shared: &Shared, label: Option<String>) {
     let title = match label.as_deref().and_then(FrontPage::of) {
         Some(front) => {
             let name = lock(&shared.registry).get(&front.id).map(|project| project.name.clone()).unwrap_or_default();
-            if front.page == "prototype" { format!("{name} prototype — {TITLE}") } else { format!("{name} — {TITLE}") }
+            match front.page {
+                "prototype" => format!("{name} prototype — {TITLE}"),
+                "review" => format!("{name} review — {TITLE}"),
+                _ => format!("{name} — {TITLE}"),
+            }
         }
         None => TITLE.to_string(),
     };
@@ -1005,7 +1036,8 @@ fn show(app: &AppHandle, shared: &Shared, id: &str, route: Option<String>) -> Re
 }
 
 /// Where a link out of a project page goes: the project's prototype viewer when it is one of
-/// the project's prototype servers, the person's browser otherwise.
+/// the project's prototype servers, its review webview when it is a pull request's canvas on
+/// the person's pr-review server, the person's browser otherwise.
 #[derive(Clone)]
 struct Link {
     app: AppHandle,
@@ -1024,9 +1056,15 @@ impl Link {
         std::thread::spawn(move || {
             let origin = url.origin().ascii_serialization();
             let prototype = ui_api::prototype_origins(&link.ui_url, &link.token).is_ok_and(|origins| origins.contains(&origin));
-            if !prototype || show_prototype(&link.app, &link.id, url.clone()).is_err() {
-                let _ = link.app.opener().open_url(url.as_str(), None::<&str>);
+            if prototype && show_prototype(&link.app, &link.id, url.clone()).is_ok() {
+                return;
             }
+            // Asked second, and only for a link that is no prototype's: most links are neither.
+            let canvas = ui_api::review_server(&link.ui_url, &link.token).ok().flatten().filter(|server| server.serves(&url));
+            if canvas.is_some_and(|server| show_review(&link.app, &link.id, url.clone(), server).is_ok()) {
+                return;
+            }
+            let _ = link.app.opener().open_url(url.as_str(), None::<&str>);
         });
     }
 }
@@ -1055,6 +1093,46 @@ fn show_prototype(app: &AppHandle, id: &str, url: Url) -> Result<(), String> {
             false
         })
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    add_page(app, &shared, builder)?;
+    bring_to_front(app, &shared, Some(label));
+    changed(app);
+    Ok(())
+}
+
+/// A pull request's review canvas in the app's window (maestro SPEC §26.3). One webview per
+/// project: another pull request's canvas loads in it. It is granted nothing and gets no token;
+/// the canvas is the person's own pr-review server, which this app neither starts nor stops.
+///
+/// That server serves every project the person opened, so the webview stays on this project's
+/// path: a link to the server's project list, to another project or off the server opens in the
+/// person's browser.
+fn show_review(app: &AppHandle, id: &str, url: Url, server: ui_api::ReviewServer) -> Result<(), String> {
+    let shared = Arc::clone(app.state::<Arc<Shared>>().inner());
+    let label = review_label(id);
+    if let Some(webview) = app.get_webview(&label) {
+        webview.navigate(url).map_err(|error| error.to_string())?;
+        bring_to_front(app, &shared, Some(label));
+        return Ok(());
+    }
+    let opener = app.clone();
+    let outside = app.clone();
+    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
+        .on_navigation(move |url| {
+            if server.serves(url) || url.scheme() == "about" {
+                return true;
+            }
+            if matches!(url.scheme(), "http" | "https") {
+                let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+            }
+            false
+        })
+        // The canvas's links to the forge are `target="_blank"`: new-window requests.
+        .on_new_window(move |url, _| {
+            if matches!(url.scheme(), "http" | "https") {
+                let _ = outside.opener().open_url(url.as_str(), None::<&str>);
+            }
+            tauri::webview::NewWindowResponse::Deny
+        });
     add_page(app, &shared, builder)?;
     bring_to_front(app, &shared, Some(label));
     changed(app);
@@ -1217,6 +1295,8 @@ pub fn run() {
         show_project,
         show_prototype_page,
         close_prototype_page,
+        show_review_page,
+        close_review_page,
         hide_pages,
         front_page,
         set_page_insets,
@@ -1274,6 +1354,7 @@ mod tests {
     fn reads_which_page_a_label_is() {
         assert_eq!(FrontPage::of("project-p1"), Some(FrontPage { id: "p1".into(), page: "project" }));
         assert_eq!(FrontPage::of("prototype-p1"), Some(FrontPage { id: "p1".into(), page: "prototype" }));
+        assert_eq!(FrontPage::of("review-p1"), Some(FrontPage { id: "p1".into(), page: "review" }));
         assert_eq!(FrontPage::of(MAIN), None);
     }
 }

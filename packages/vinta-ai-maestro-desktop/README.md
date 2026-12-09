@@ -4,8 +4,8 @@ Maestro Desktop: one app per computer for many projects. It supervises one
 `vinta-ai-maestro ui` per open project, lists what is waiting on you across
 them, and raises native notifications. Tauri 2; the Rust side is thin, and each
 project's page is the one its `ui` serves. Everything happens in one window:
-the project list stays on the left, and a project's page or its prototype
-viewer shows beside it, so switching projects is one click from anywhere. Private: it ships as an app, not as
+the project list stays on the left, and a project's page, its prototype
+viewer or a pull request's review canvas shows beside it, so switching projects is one click from anywhere. Private: it ships as an app, not as
 an npm package. The contract with maestro is in [maestro's SPEC](../vinta-ai-maestro/SPEC.md) §10,
 §11 and §13.5.
 
@@ -21,9 +21,9 @@ an npm package. The contract with maestro is in [maestro's SPEC](../vinta-ai-mae
 | `src-tauri/src/registry.rs` | The project list: paths, names, last opened, where each project's `ui` runs (local, WSL, remote), the notification switch and detail choice. Nothing else. |
 | `src-tauri/src/wsl.rs` | WSL projects: lists the distros, reads the distro from a `\\wsl.localhost` path, copies the Linux runtime into the distro, starts and stops `ui` inside it through `wsl.exe`, every value as an argument, and reads `.wslconfig`'s idle setting for the close warning. |
 | `src-tauri/src/remote.rs` | Remote projects: accepts only a loopback address with a token, and checks that a `ui` answers there. |
-| `src-tauri/src/ui_api.rs` | The operator routes the app calls on a `ui`: a one-time link for Open in browser, the live-run count for the WSL close warning, and the running prototype viewers, so a link to one opens in the app. |
+| `src-tauri/src/ui_api.rs` | The operator routes the app calls on a `ui`: a one-time link for Open in browser, the live-run count for the WSL close warning, the running prototype viewers and the project's place on the pr-review server, so a link to a viewer or a review canvas opens in the app. |
 | `src-tauri/src/notifier_record.rs` | `~/.vinta-ai-maestro/notifier.json`: the app's pid and its open projects, so their run jobs stay quiet. |
-| `src-tauri/src/lib.rs` | State, commands, tray, and the page webviews (a project's page and its prototype viewer) placed over the main area. |
+| `src-tauri/src/lib.rs` | State, commands, tray, and the page webviews (a project's page, its prototype viewer and its review canvas) placed over the main area. |
 | `scripts/stage-runtime.mjs` | Stages Node 22, maestro's build and the `vinta-ai-workflows` installer into `runtime/` for bundling. |
 
 ## Where the tokens are
@@ -56,6 +56,18 @@ main area, and the page header switches between it and the project's page.
 That webview gets no token and no app commands; the viewer's Maestro tab
 carries its own scoped token (maestro SPEC §22.4). Any other link out of the
 viewer opens in the browser.
+
+A pull request's **Review canvas** link stays in the app the same way
+(maestro SPEC §26.3). The canvas is a page of the person's own `pr-review`
+server, which serves every project they opened under `/r/<owner>/<repo>/`. So
+the app asks the project's `ui` where this project is served
+(`GET /api/pr-review`) and keeps a link only when its origin is that loopback
+server's and its path is under this project's. It opens in the project's
+review webview, `review-<id>`, with a **Review** tab in the page header. That
+webview gets no token and no app commands, and any navigation out of the
+project's path, the canvas's links to GitHub included, opens in the browser.
+The app never starts or stops the review server: the page's **Start review
+server** does, through the `ui`.
 
 **Open in browser**, on a project's details, never puts the token in a URL either. The app asks the
 project's `ui` for a one-time link (`/open/<ticket>`, good once and for a
@@ -132,7 +144,7 @@ Such a build serves a driver only when `VINTA_AI_MAESTRO_DESKTOP_E2E` names a
 file. It listens on `127.0.0.1` at a free port and writes `{port, token, pid}`
 there, readable by the owner only. Every request carries the token as a bearer
 token. It can list the app's webviews (`main`, `project-<id>`,
-`prototype-<id>`), run a script in any of them and return its result, load a
+`prototype-<id>`, `review-<id>`), run a script in any of them and return its result, load a
 URL in one through its own navigation rules, read and place the window (kept
 on top, for the screen recording; placing it by a page's label also brings
 that page to the front), quit the app, and answer the next folder picker in

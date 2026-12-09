@@ -257,6 +257,25 @@ describe('one window', () => {
     expect(screen.getByRole('tab', { name: 'Maestro' }).getAttribute('aria-selected')).toBe('true')
   })
 
+  it("switches to a project's review canvas, and closes it", async () => {
+    const bridge = fakeBridge()
+    const review = vi.spyOn(bridge, 'showReview')
+    await mount(bridge)
+    await pick('storefront')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Review' }))
+    await act(async () => {})
+    expect(review).toHaveBeenCalledWith('p0000000000000001')
+    expect(screen.getByRole('tab', { name: 'Review' }).getAttribute('aria-selected')).toBe('true')
+    // The prototype is still a tab beside it: the three pages are one project's.
+    expect(screen.getByRole('tab', { name: 'Prototype' }).getAttribute('aria-selected')).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close the review' }))
+    await act(async () => {})
+    expect(screen.queryByRole('tab', { name: 'Review' })).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Maestro' }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it("leaves a closed project's page for its details", async () => {
     const bridge = fakeBridge()
     await mount(bridge)
