@@ -63,6 +63,8 @@ const BACKDROP = '0x0b0d12'
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/
 
 export const ADD_PROJECT = '[data-action="add-project"]'
+/** The collapsed sidebar's one way back to the full one, Add project included. */
+export const EXPAND_SIDEBAR = '[data-action="expand-sidebar"]'
 export const OPEN_PROJECT = '[data-action="open-project"]'
 export const GO_TO_PROJECT = '[data-action="go-to-project"]'
 /** maestro's session page links the running prototype viewer with this. */
@@ -316,13 +318,18 @@ export class Desktop implements WindowScripts {
     )
     log.info('Maestro Desktop started')
     const desktop = new Desktop(server, address)
+    // The sidebar remembers being collapsed in the webview's storage, which
+    // every debug build of the app shares, so a developer's own choice can
+    // start the run on the rail, where there is no Add project. Open it.
     await waitUntil(
       'the app’s window to render',
       async () =>
         (await desktop
           .run<boolean>(
             MAIN,
-            `return document.querySelector(${JSON.stringify(ADD_PROJECT)}) !== null`,
+            `if (document.querySelector(${JSON.stringify(ADD_PROJECT)}) !== null) return true
+             document.querySelector(${JSON.stringify(EXPAND_SIDEBAR)})?.click()
+             return false`,
           )
           .catch(() => false))
           ? true
