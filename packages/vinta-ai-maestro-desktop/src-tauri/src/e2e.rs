@@ -10,7 +10,7 @@
 //!
 //! Requests are HTTP/1.1, one per connection, with JSON bodies:
 //! Every route that acts on a window takes a webview's `label`: `main`, a
-//! project's `project-<id>` or `prototype-<id>`. It defaults to `main`. The app
+//! project's `project-<id>`, `prototype-<id>` or `review-<id>`. It defaults to `main`. The app
 //! has one window, and the pages are webviews in it over the main area, so a
 //! route that moves or reads a window acts on that one.
 //! - `POST /eval` `{"script", "label"}` runs the script as the body of an async

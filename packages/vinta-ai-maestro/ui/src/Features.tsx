@@ -6,7 +6,8 @@
  * the other lists say about that folder: the spec and the other Markdown in it,
  * its architecture under review (§23.2), its plan under review (§19) and in the
  * editor, the authoring sessions working on it (§21), and its run while one is
- * going. A plan or an architecture written before folders existed, flat in the
+ * going, and the pull requests its stages and runs opened, as the stack they
+ * form (§26). A plan or an architecture written before folders existed, flat in the
  * plans directory, is a feature of its own. A session that has not written its
  * folder yet (a spec interview under way) is listed above them all.
  *
@@ -37,9 +38,12 @@ import { SplitButton, SplitButtonAction, SplitButtonItem, SplitButtonMenu } from
 import type { AuthoringIndex, AuthoringRecord, AuthoringStatus } from '../../src/authoring/wire.ts'
 import type {
   ArchitectureListResponse,
+  CanvasServer,
   FeatureDocumentResponse,
   FeatureListResponse,
   PlanListResponse,
+  PullRequest,
+  PullRequestListResponse,
   RunSummary,
 } from '../../src/daemon/schemas.ts'
 import type { ArchitecturesClient } from './architectures-client.ts'
@@ -52,6 +56,8 @@ import { Prose } from './Markdown.tsx'
 import { NEW, NEW_KINDS, type NewKind, newArtifactHref, unavailable } from './NewArtifact.tsx'
 import { EmptyNote, ErrorNote } from './Panel.tsx'
 import type { PlansClient } from './plans-client.ts'
+import { onLoopback } from './pull-requests.ts'
+import { CanvasBar, PullRequestStack } from './PullRequests.tsx'
 import { runTone } from './status.ts'
 
 const REFRESH_MS = 4000
@@ -77,6 +83,8 @@ export interface FeatureRow {
   readonly sessions: readonly AuthoringRecord[]
   /** The newest run of the feature's workflow that has not ended. */
   readonly run: RunSummary | null
+  /** Every pull request its stages and its runs opened (§26), ended runs included. */
+  readonly pullRequests: readonly PullRequest[]
 }
 
 export interface FeatureLists {
@@ -85,6 +93,8 @@ export interface FeatureLists {
   readonly architectures: readonly Architecture[]
   readonly sessions: readonly AuthoringRecord[]
   readonly runs: readonly RunSummary[]
+  /** Absent when the list could not be read: the rows then show none. */
+  readonly pullRequests?: readonly PullRequest[]
 }
 
 /** The rows, newest folder first, then the flat legacy plans; and the sessions no folder holds yet. */
@@ -101,6 +111,7 @@ export function joinFeatures(lists: FeatureLists): { rows: FeatureRow[]; pending
       architecture: null,
       sessions: [],
       run: null,
+      pullRequests: [],
     }
     rows.set(id, change(row))
   }
@@ -130,6 +141,25 @@ export function joinFeatures(lists: FeatureLists): { rows: FeatureRow[]; pending
   for (const run of [...lists.runs].sort((a, b) => b.startedAt - a.startedAt)) {
     const row = rows.get(run.workflowId) ?? [...rows.values()].find((candidate) => candidate.plan?.id === run.workflowId)
     if (row !== undefined && row.run === null && LIVE_RUN.has(run.status)) upsert(row.id, (current) => ({ ...current, run }))
+  }
+
+  // §26: a run's PRs go with its workflow's feature, a stage's with its session's folder.
+  // A finished session still has its PR, so every session is looked through here.
+  const folderOfSession = new Map<string, string>()
+  for (const session of lists.sessions) {
+    const id = sessionPaths(session)
+      .map((path) => folderOf(path, plansDir))
+      .find((folder) => folder !== null && rows.has(folder))
+    if (id !== undefined && id !== null) folderOfSession.set(session.id, id)
+  }
+  for (const pr of lists.pullRequests ?? []) {
+    const id =
+      pr.run !== null
+        ? (rows.get(pr.run.workflowId) ?? [...rows.values()].find((candidate) => candidate.plan?.id === pr.run?.workflowId))?.id
+        : pr.stage !== null
+          ? folderOfSession.get(pr.stage.session)
+          : undefined
+    if (id !== undefined) upsert(id, (row) => ({ ...row, pullRequests: [...row.pullRequests, pr] }))
   }
 
   // Folder names start with their date, so the reverse of their order is newest first.
@@ -178,6 +208,7 @@ export function Features({
 }) {
   const [lists, setLists] = useState<FeatureLists | null>(null)
   const [index, setIndex] = useState<AuthoringIndex | null>(null)
+  const [canvas, setCanvas] = useState<PullRequestListResponse['canvas']>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -185,16 +216,26 @@ export function Features({
     const load = async (): Promise<void> => {
       try {
         // Each list but the folders' is a join partner: one that fails leaves its column empty.
-        const [folders, planList, architectureList, index, runs] = await Promise.all([
+        const [folders, planList, architectureList, index, runs, prs] = await Promise.all([
           features.list(),
           plans.list().catch(() => []),
           architectures.list().catch(() => []),
           authoring.index().catch(() => null),
           client.runs().catch(() => []),
+          features.pullRequests().catch(() => null),
         ])
         if (stopped) return
-        setLists({ features: folders, plans: planList, architectures: architectureList, sessions: index?.sessions ?? [], runs })
+        setLists({
+          features: folders,
+          plans: planList,
+          architectures: architectureList,
+          sessions: index?.sessions ?? [],
+          runs,
+          pullRequests: prs?.pullRequests ?? [],
+        })
         setIndex(index)
+        // The review server is on the daemon's loopback: a page read from another machine cannot reach it (§26.2).
+        setCanvas(onLoopback() ? (prs?.canvas ?? null) : null)
         setFailed(false)
       } catch {
         if (!stopped) setFailed(true)
@@ -209,6 +250,7 @@ export function Features({
   }, [client, features, plans, architectures, authoring])
 
   const joined = lists === null ? null : joinFeatures(lists)
+  const anyPullRequest = joined !== null && joined.rows.some((row) => row.pullRequests.length > 0)
 
   return (
     <section className="flex flex-col gap-5" data-view="features">
@@ -266,6 +308,9 @@ export function Features({
       </PageHeader>
 
       {failed && <ErrorNote>The features could not be listed.</ErrorNote>}
+      {canvas !== null && anyPullRequest && (
+        <CanvasBar canvas={canvas} start={() => features.startCanvas()} onStarted={setCanvas} />
+      )}
       {!failed && joined === null && <EmptyNote>Loading features…</EmptyNote>}
 
       {joined !== null && joined.pending.length > 0 && (
@@ -298,7 +343,7 @@ export function Features({
         <ul className="flex flex-col gap-3">
           {joined.rows.map((row) => (
             <li key={row.id}>
-              <FeatureCard row={row} index={index} />
+              <FeatureCard row={row} index={index} canvas={canvas?.server ?? null} />
             </li>
           ))}
         </ul>
@@ -344,7 +389,16 @@ function NewAction({
   )
 }
 
-function FeatureCard({ row, index }: { readonly row: FeatureRow; readonly index: AuthoringIndex | null }) {
+function FeatureCard({
+  row,
+  index,
+  canvas,
+}: {
+  readonly row: FeatureRow
+  readonly index: AuthoringIndex | null
+  /** Where the project's review canvases are served, once known (§26). */
+  readonly canvas: CanvasServer | null
+}) {
   const spec = row.documents.find((document) => document.kind === 'spec')
   const architectureDoc = row.documents.find((document) => document.kind === 'architecture')
   const planDoc = row.documents.find((document) => document.kind === 'plan')
@@ -439,6 +493,7 @@ function FeatureCard({ row, index }: { readonly row: FeatureRow; readonly index:
           ))}
         </ul>
       )}
+      <PullRequestStack pullRequests={row.pullRequests} server={canvas} />
     </Card>
   )
 }

@@ -71,6 +71,17 @@ const ShareRecordSchema = z.strictObject({
 })
 type ShareRecord = z.infer<typeof ShareRecordSchema>
 
+/** A stage's pull request as its record holds it. */
+export interface SharedPullRequest {
+  readonly session: string
+  readonly stage: ShareStage
+  readonly branch: string
+  readonly base: string
+  readonly url: string
+  readonly number: number | null
+  readonly draft: boolean
+}
+
 export type ShareRefusal =
   | 'unknown_session'
   | 'nothing_to_share'
@@ -287,6 +298,22 @@ export class StageShares {
   #write(id: string, share: ShareRecord): void {
     mkdirSync(dirname(this.#file(id)), { recursive: true })
     writeFileSync(this.#file(id), `${JSON.stringify(share, null, 2)}\n`)
+  }
+
+  /**
+   * Every stage with a pull request on record, for §26's list. It reads the
+   * records and runs nothing: whether a PR is still open is the list's to ask.
+   */
+  pullRequests(): SharedPullRequest[] {
+    const found: SharedPullRequest[] = []
+    for (const record of this.#options.sessions()) {
+      if (!isShareable(record)) continue
+      const share = this.#read(record.id)
+      if (share === null || share.pr === null) continue
+      const { url, number, draft } = share.pr
+      found.push({ session: record.id, stage: share.stage, branch: share.branch, base: share.base, url, number, draft })
+    }
+    return found
   }
 
   // ---------------------------------------------------------------------------

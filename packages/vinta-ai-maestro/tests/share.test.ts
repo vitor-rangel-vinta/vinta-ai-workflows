@@ -304,6 +304,18 @@ describe('a stage shared through git', () => {
     // Asked again, the recorded PR is the answer and gh is not run twice.
     expectOk(await s.openPr(PLAN_ID, { title: 'x', draft: false }))
     expect(gh.args().filter((arg) => arg === 'create')).toHaveLength(1)
+    // §26's list reads the record: the stage with a PR, and not the spec, which has none.
+    expect(s.pullRequests()).toEqual([
+      {
+        session: PLAN_ID,
+        stage: 'plan',
+        branch: 'plan/order-tags',
+        base: 'spec/order-tags',
+        url: 'https://github.com/acme/shop/pull/12',
+        number: 12,
+        draft: true,
+      },
+    ])
   })
 
   it('without gh, refuses the PR and offers the compare page instead', async () => {

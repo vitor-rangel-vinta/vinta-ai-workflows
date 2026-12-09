@@ -132,9 +132,13 @@ import {
 } from './schemas.ts'
 import { registerArchitectureRoutes } from './architectures.ts'
 import { registerFeatureRoutes } from './features.ts'
+import { registerPullRequestRoutes } from './pull-requests.ts'
 import { registerPlanRoutes } from './plans.ts'
 import type { AuthoringHost } from '../authoring/host.ts'
 import { prototypeCors, prototypeTokenMayReach, registerAuthoringRoutes } from './authoring.ts'
+import { StageShares } from '../authoring/share.ts'
+import type { ReviewCanvas } from '../integration/review-canvas.ts'
+import { type Forge, ghForge } from '../landing/land.ts'
 import { registerSettingsRoutes } from './settings.ts'
 import { registerDeviceRoutes, registerPairingRoutes } from './device-routes.ts'
 import type { DeviceRecord } from './device-wire.ts'
@@ -356,6 +360,13 @@ export interface ApiOptions {
    * run's own job, and `GET /api/attention` is then not a route.
    */
   readonly attention?: AttentionFeed
+  /**
+   * §26's PR Review Canvas bridge. Only the `ui` holds one; without it the
+   * pull-request list still answers, and its `canvas` is null.
+   */
+  readonly reviewCanvas?: ReviewCanvas
+  /** Who is asked whether a listed PR is still open (§26). `gh` when omitted; a fake in tests. */
+  readonly forge?: Forge
   /**
    * The read-only attention token. It reaches `GET /api/attention` and its
    * stream and is answered `403 attention_forbidden` everywhere else. For a
@@ -2119,6 +2130,37 @@ export function createApi(options: ApiOptions): Hono {
   // §10: the Features page's folders, from the same plans directory.
   registerFeatureRoutes(app, { repoDir, plansDir: store.dir })
 
+  // §24's share records, read by the stage routes and by §26's list alike.
+  const authoringHost = options.authoring
+  const shares =
+    authoringHost === undefined
+      ? null
+      : new StageShares({
+          repoDir,
+          storeRoot: authoringHost.storeRoot(),
+          sessions: () => authoringHost.list(),
+          plansDir: () => authoringHost.plansDir(),
+          prototypesDir: () => authoringHost.prototypesDir(),
+          logger: log,
+        })
+
+  // §26: every pull request maestro opened, and where their canvases are served.
+  registerPullRequestRoutes(app, {
+    journal,
+    nameOf: (runId, nodeId) => {
+      try {
+        return workflow(runId).nodes.find((node) => node.id === nodeId)?.name ?? null
+      } catch {
+        return null
+      }
+    },
+    forge: options.forge ?? ghForge(repoDir),
+    isOperator: (c) => actorOf(c) === 'operator' && !scoped.has(c.req.raw) && !devices.has(c.req.raw),
+    logger: log,
+    ...(shares === null ? {} : { shared: () => shares.pullRequests() }),
+    ...(options.reviewCanvas === undefined ? {} : { canvas: options.reviewCanvas }),
+  })
+
   // §18.6: the project's `.vinta-ai-workflows.yaml`, the operator's alone.
   registerSettingsRoutes(app, { repoDir, isOperator: (c) => actorOf(c) === 'operator' })
   if (options.attention !== undefined) registerAttentionRoutes(app, options.attention)
@@ -2158,6 +2200,7 @@ export function createApi(options: ApiOptions): Hono {
       isOperator: (c) => actorOf(c) === 'operator' && !scoped.has(c.req.raw),
       isScoped: (c) => scoped.has(c.req.raw),
       logger: log,
+      ...(shares === null ? {} : { shares }),
     })
   }
 

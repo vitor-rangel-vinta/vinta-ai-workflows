@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "shell",
-  "description": "The app's own webview only. It shares its window with the project and prototype webviews, which load a ui's or a prototype server's loopback origin and are granted nothing: a project's token arrives by an initialization script, not by IPC. So this names the webview, never the window.",
+  "description": "The app's own webview only. It shares its window with the project, prototype and review webviews, which load a ui's, a prototype server's or the person's pr-review server's loopback origin and are granted nothing: a project's token arrives by an initialization script, not by IPC. So this names the webview, never the window.",
   "webviews": ["main"],
   "permissions": [
     "core:default",

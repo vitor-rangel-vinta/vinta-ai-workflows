@@ -1053,6 +1053,24 @@ The Markdown is generated, never edited by hand. A hosted session cannot finish 
 
 [SPEC.md § 23](SPEC.md#23-architecture) has the protocol.
 
+## A feature's pull requests, and their review canvas
+
+A run opens a pull request per phase, per integration branch and for the plan, and **Share for review** opens one per stage. The Features page lists them on the feature's card as the stack the branches form: the spec's PR, then the plan PR with the phases under it, a phase that builds on another under that one. Each row links to the PR, says what it is and what it merges into, and shows whether it is open, a draft, merged or closed. The state comes from `gh` a moment after the page loads, and stays `unknown` without it.
+
+With [PR Review Canvas](https://github.com/vintasoftware/pr-review-canvas) installed, each row also has **Review canvas**:
+
+```bash
+npm install -g @vintasoftware/pr-review-canvas   # maestro never installs it; the page prints this when it is missing
+```
+
+**Start review server**, above the cards, adds the project to your `pr-review` server and starts one if none is running. Nothing starts before that click. A server you already had running is used as it is and left running when `ui` stops; one maestro started ends with `ui`, and writes its output to `.vinta-ai-maestro/pr-review.log`. From then on every row's **Review canvas** opens `http://localhost:3010/r/<owner>/<repo>/review/<n>` in a new tab, or, in Maestro Desktop, in a **Review** tab of the app's window.
+
+Maestro only links. The canvases, the review state and `.pr-review/` are pr-review's own, and a PR with no canvas yet opens on the canvas's page, which offers to generate one. To have every phase PR get a canvas during the run, add the [`review-canvas` chore](#chores-about-the-pr--when-after_pr).
+
+The canvas is served on the computer that holds the checkout, on loopback only. A page opened from another machine lists the pull requests and offers no canvas.
+
+[SPEC.md § 26](SPEC.md#26-pull-requests-and-their-review-canvas) has the rules.
+
 ## Walkthrough — two phases in parallel
 
 A repository with two phases that depend on nothing, so both belong to wave 1 and both run at once.
@@ -1214,6 +1232,7 @@ Everything a run writes lives inside the project, never in a global cache direct
   gate-cache.db                 # gate results keyed by (gate id, lane tree hash)
   logs/daemon.ndjson            # the daemon's own log — opaque identifiers only
   logs/daemon.<n>.ndjson        # rotations, oldest pruned past five
+  pr-review.log                 # the review server's console, when maestro started it (0600)
   lanes/<lane>/                 # the lane worktrees, and .templates/ for forked DBs
   runs/<run-id>/
     job.json                    # while the job runs: pid, API address, token (0600)
