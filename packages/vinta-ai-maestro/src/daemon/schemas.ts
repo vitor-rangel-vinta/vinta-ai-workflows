@@ -1373,6 +1373,8 @@ export const SettingsChangeRequestSchema = z.union([
 ])
 
 export const SettingsResponseSchema = z.strictObject({
+  /** The project's name: its checkout's folder, as Maestro Desktop and a pairing link name it. */
+  project: z.string(),
   /** The file's name, relative to the checkout. */
   file: z.string(),
   text: z.string(),

@@ -604,6 +604,13 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Maestro's page opens on project setup until the project is set up.** A
+  project with no `create-spec` skill has no Features or Project Settings
+  yet: opening either, or the page itself, goes to the setup page, titled
+  **Project setup**, and the bar offers that alone. Both come back as soon as
+  setup has written the skills. **Settings** is now **Project Settings**, and
+  the page is titled with the project's name.
+
 - **Agent prompts carry the rule, not its history.** The implementer, fixer and
   review prompts shed the explanations behind the rules on committing, waiting,
   delegating, gates, resource leases and needing a human decision, and the

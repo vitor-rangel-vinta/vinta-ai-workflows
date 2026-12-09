@@ -126,28 +126,38 @@ afterEach(async () => {
   delete (globalThis as { __VINTA_AI_MAESTRO__?: unknown }).__VINTA_AI_MAESTRO__
 })
 
-function doubles() {
+function doubles(setUp = true) {
   const features: FeaturesClient = {
     list: async () => FOLDERS,
     document: async (id, name) => ({ id, name, path: `ai-plans/${id}/${name}`, kind: 'spec', text: '# Order tags\n\nTag orders.' }),
   }
   const plans = { list: async () => [PLAN] } as unknown as PlansClient
   const architectures = { list: async () => [] } as unknown as ArchitecturesClient
-  const authoring = { index: async () => ({ sessions: [session()] }) } as unknown as AuthoringClient
+  const authoring = {
+    index: async () => ({
+      sessions: [session()],
+      plansDir: 'ai-plans',
+      skills: { 'create-spec': setUp, 'plan-architecture': setUp, 'plan-feature': setUp, 'build-prototype': false },
+      bootstrap: 'npx vinta-ai-workflows install',
+      setup: { skill: null, install: 'npx vinta-ai-workflows install', installer: false, scope: ['AGENTS.md', 'ai-tools'] },
+      permission: 'auto',
+      prototyping: { enabled: false, missing: null, prototypesDir: 'prototypes' },
+    }),
+  } as unknown as AuthoringClient
   return { features, plans, architectures, authoring }
 }
 
-async function renderApp(hash: string) {
+async function renderApp(hash: string, setUp = true) {
   daemon = await startStubDaemon({ runs: [run()], snapshots: {} })
   window.location.hash = hash
-  return render(<App client={createClient(daemon.origin, daemon.token)} {...doubles()} />)
+  return render(<App client={createClient(daemon.origin, daemon.token)} {...doubles(setUp)} />)
 }
 
 test('the bar has two sections, and Features is the home page', async () => {
   const page = await renderApp('')
   await waitFor(() => expect(page.container.querySelector(`[data-feature="${ID}"]`)).not.toBe(null))
   const nav = within(page.container.querySelector('nav') as HTMLElement)
-  expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Features', 'Settings'])
+  expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Features', 'Project Settings'])
   expect(nav.getByRole('link', { name: 'Features' }).getAttribute('aria-current')).toBe('page')
 
   const element = page.container.querySelector(`[data-feature="${ID}"]`) as HTMLElement
@@ -170,14 +180,47 @@ test("a feature's document opens on its own page", async () => {
   expect(page.container.textContent).toContain(`ai-plans/${ID}/2026-12-01-ORDER_TAGS_SPEC.md`)
 })
 
-test('the logs are a tab of Settings', async () => {
+test('the logs are a tab of Project Settings', async () => {
   const page = await renderApp('#/logs')
   const nav = within(page.container.querySelector('nav') as HTMLElement)
-  expect(nav.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page')
-  const tabs = within(page.container).getByRole('tablist', { name: 'Settings' })
+  await waitFor(() => expect(nav.getByRole('link', { name: 'Project Settings' }).getAttribute('aria-current')).toBe('page'))
+  const tabs = within(page.container).getByRole('tablist', { name: 'Project Settings' })
   expect(within(tabs).getByRole('tab', { name: 'Logs' }).getAttribute('aria-selected')).toBe('true')
   act(() => within(tabs).getByRole('tab', { name: 'Configuration' }).click())
   await waitFor(() => expect(window.location.hash).toBe('#/settings'))
+})
+
+/**
+ * A project with no `create-spec` skill is not set up: its Features page has
+ * nothing to start a feature with, and its settings file is what setup writes.
+ * Opening either lands on the setup page, and the bar offers that alone.
+ */
+describe('a project that is not set up', () => {
+  for (const hash of ['', '#/features', '#/settings']) {
+    test(`goes to the setup page from ${hash === '' ? 'the home page' : hash}`, async () => {
+      const page = await renderApp(hash, false)
+      await waitFor(() => expect(window.location.hash).toBe('#/authoring'))
+      await waitFor(() => expect(page.container.querySelector('[data-view="authoring"]')).not.toBe(null))
+      expect(page.container.querySelector('[data-view="features"], [data-view="settings"]')).toBe(null)
+      const nav = within(page.container.querySelector('nav') as HTMLElement)
+      expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Project setup'])
+      expect(nav.getByRole('link', { name: 'Project setup' }).getAttribute('aria-current')).toBe('page')
+    })
+  }
+
+  test('never shows its Features page on the way', async () => {
+    const page = await renderApp('', false)
+    // Before the setup check answers, the gated page renders nothing at all.
+    expect(page.container.querySelector(`[data-feature="${ID}"]`)).toBe(null)
+    await waitFor(() => expect(window.location.hash).toBe('#/authoring'))
+    expect(page.container.querySelector(`[data-feature="${ID}"]`)).toBe(null)
+  })
+
+  test('keeps its run pages, which a link may still name', async () => {
+    const page = await renderApp('#/runs', false)
+    await waitFor(() => expect(within(page.container.querySelector('nav') as HTMLElement).getByRole('link', { name: 'Project setup' })).not.toBe(null))
+    expect(window.location.hash).toBe('#/runs')
+  })
 })
 
 test('the bar wears the brand in a browser, and leaves it to Maestro Desktop inside the app', async () => {

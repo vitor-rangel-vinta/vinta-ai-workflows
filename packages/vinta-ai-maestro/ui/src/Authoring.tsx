@@ -373,11 +373,20 @@ export function AuthoringList({ authoring }: { readonly authoring: AuthoringClie
     <section className="authoring-view flex flex-col gap-5" data-view="authoring">
       <PageHeader>
         <PageHeaderHeading>
-          <PageHeaderTitle>New feature</PageHeaderTitle>
-          <PageHeaderMeta>
-            Describe the feature. An agent runs <code className="font-mono">create-spec</code>, interviews you on this
-            page, and writes the spec under <code className="font-mono">{index?.plansDir ?? 'ai-plans'}/</code>.
-          </PageHeaderMeta>
+          {missing ? (
+            <>
+              <PageHeaderTitle>Project setup</PageHeaderTitle>
+              <PageHeaderMeta>Features and Project Settings open once this project is set up.</PageHeaderMeta>
+            </>
+          ) : (
+            <>
+              <PageHeaderTitle>New feature</PageHeaderTitle>
+              <PageHeaderMeta>
+                Describe the feature. An agent runs <code className="font-mono">create-spec</code>, interviews you on
+                this page, and writes the spec under <code className="font-mono">{index?.plansDir ?? 'ai-plans'}/</code>.
+              </PageHeaderMeta>
+            </>
+          )}
         </PageHeaderHeading>
       </PageHeader>
 
@@ -429,6 +438,12 @@ export function AuthoringList({ authoring }: { readonly authoring: AuthoringClie
         </Panel>
       )}
 
+      {missing ? (
+        // Setup runs on this agent; the feature form waits for the skills setup writes.
+        <Panel title="Agent" data-authoring="agent">
+          <AgentChoiceFields choice={choice} onChange={setChoice} idPrefix="authoring" />
+        </Panel>
+      ) : (
       <Panel title="Feature" data-authoring-form>
         <form
           className="flex flex-col gap-4"
@@ -468,6 +483,7 @@ export function AuthoringList({ authoring }: { readonly authoring: AuthoringClie
           </div>
         </form>
       </Panel>
+      )}
 
       <Panel title="Sessions" data-authoring-sessions>
         {index === null ? (
