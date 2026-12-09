@@ -1,0 +1,837 @@
+From f5ade2a7911e633a933a77ebaf2f3e137f952069 Mon Sep 17 00:00:00 2001
+From: vinta-e2e <e2e@example.invalid>
+Date: Tue, 8 Dec 2026 11:22:30 -0300
+Subject: [PATCH] docs: agreed prototype for TODOs with lists, tags and due
+ dates
+
+---
+ .../todos-lists-tags-due/annotations.json     |  15 +
+ prototypes/todos-lists-tags-due/prototype.md  |  48 ++
+ .../screens/10-first-run.naming.tsx           |  12 +
+ .../screens/10-first-run.tsx                  |   8 +
+ .../screens/20-list.delete-list.tsx           |  12 +
+ .../screens/20-list.editing-todo.tsx          |  12 +
+ .../screens/20-list.filtered.tsx              |  12 +
+ .../screens/20-list.home-deleted.tsx          |  12 +
+ .../screens/20-list.list-created.tsx          |  12 +
+ .../screens/20-list.new-list.tsx              |  12 +
+ .../screens/20-list.rename-list.tsx           |  12 +
+ .../screens/20-list.sorted-filtered.tsx       |  12 +
+ .../screens/20-list.sorted.tsx                |  12 +
+ .../todos-lists-tags-due/screens/20-list.tsx  |  12 +
+ prototypes/todos-lists-tags-due/shared.tsx    | 505 ++++++++++++++++++
+ 15 files changed, 708 insertions(+)
+ create mode 100644 prototypes/todos-lists-tags-due/annotations.json
+ create mode 100644 prototypes/todos-lists-tags-due/prototype.md
+ create mode 100644 prototypes/todos-lists-tags-due/screens/10-first-run.naming.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/10-first-run.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.delete-list.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.editing-todo.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.filtered.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.home-deleted.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.list-created.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.new-list.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.rename-list.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.sorted-filtered.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.sorted.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/screens/20-list.tsx
+ create mode 100644 prototypes/todos-lists-tags-due/shared.tsx
+
+diff --git a/prototypes/todos-lists-tags-due/annotations.json b/prototypes/todos-lists-tags-due/annotations.json
+new file mode 100644
+index 0000000..28d07c0
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/annotations.json
+@@ -0,0 +1,15 @@
++{
++  "notes": [
++    { "id": "overdue-rule", "screen": "list", "target": "overdue-todo", "kind": "spec", "title": "Overdue is derived", "body": "Not done and due before today. Due today is not overdue. Ticking done removes the look and keeps the date; unticking brings it back. \"Today\" is the server machine's date.", "author": "Claude" },
++    { "id": "sort-rule", "screen": "list", "target": "sort-by-due", "kind": "spec", "title": "Sort is a toggle kept in the address", "body": "On: earliest due date first, undated last. Off: creation order, oldest first. Done todos stay in place.", "author": "Claude" },
++    { "id": "filter-rule", "screen": "list", "target": "filter-billing", "kind": "spec", "title": "One tag at a time, only tags in this list", "body": "Pressing the active tag clears the filter. Controls exist only for tags carried by todos in the open list, so a new empty list has none. Filter, sort and open list all live in the URL.", "author": "Claude" },
++    { "id": "first-run-rule", "screen": "first-run", "target": "first-run-message", "kind": "flow", "title": "Nothing is created for the person", "body": "With no list the todo form is not offered. The first list comes only from \"New list\".", "author": "Claude" },
++    { "id": "new-list-rule", "screen": "list", "target": "new-list-form", "kind": "spec", "title": "Enter saves; refusals stay beside the field", "body": "A blank name, or one already used ignoring capitals, shows a message beside the field and keeps the typed text. Not drawn here: the wording is an open question. Saving opens the new, empty list.", "author": "Claude" },
++    { "id": "rename-list-rule", "screen": "list", "target": "rename-list-form", "kind": "spec", "title": "Rename uses the same name rules", "body": "Same blank and repeated-name refusals as creating. Cancel, or saving the unchanged name, leaves the list as it was.", "author": "Claude" },
++    { "id": "delete-list-rule", "screen": "list", "target": "delete-list-dialog", "kind": "spec", "title": "Confirmation names the list and its todo count", "body": "On confirm the list and its todos are removed for good. Deleting a list that is not the open one leaves the open list as it is.", "author": "Claude" },
++    { "id": "delete-list-open-question", "screen": "list", "target": "confirm-delete-list", "kind": "question", "title": "Which list opens after deleting the open list?", "body": "Not covered by the spec. This prototype only shows deleting a list that is not open. Options: the first remaining list, or the first-run state if none is left.", "author": "Claude" },
++    { "id": "todo-form-rule", "screen": "list", "target": "todo-form", "kind": "spec", "title": "Tags are normalised on save", "body": "Split on commas, trimmed, matched ignoring capitals, repeats and empties dropped, first spelling kept. A past due date is allowed. A blank title is refused beside the field.", "author": "Claude" },
++    { "id": "edit-todo-rule", "screen": "list", "target": "edit-todo-row", "kind": "spec", "title": "A todo is edited in its own row", "body": "Title, tags and due date follow the add-todo rules: blank title refused, tags normalised, past date allowed. Clearing the date makes the todo undated. Done state is not touched here.", "author": "Claude" },
++    { "id": "edit-todo-names", "screen": "list", "target": "edit-todo", "kind": "question", "title": "Accessible names for editing are your call", "body": "The spec lists none (open questions 6 and 7). The prototype proposes \"Edit: <title>\", \"Delete: <title>\", \"Rename list <name>\", \"Delete list <name>\", and fields \"Title\", \"Tags\", \"Due date\" in the edit row.", "author": "Claude" }
++  ]
++}
+diff --git a/prototypes/todos-lists-tags-due/prototype.md b/prototypes/todos-lists-tags-due/prototype.md
+new file mode 100644
+index 0000000..6cfa854
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/prototype.md
+@@ -0,0 +1,48 @@
++---
++title: Todos with lists, tags and due dates
++summary: Sidebar of lists, a list with tags and an overdue todo, tag filter, sort by due date, and the first-run state.
++entry: first-run
++status: Agreed
++owner: person@example.invalid
++updated: 2026-12-08
++---
++
++Spec: `ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md`. Desktop only. "Today" in the mock data is 2026-12-08.
++
++## The flow
++
++1. `first-run` — no list exists: the sidebar shows only "New list", the main area asks for a first list, and there is no todo form.
++2. `first-run` (state `naming`) — the "List name" field appears; Enter (here, "Save list") creates "Work" and opens it.
++3. `list` — the open list: todo form, tag filter, "Sort by due date", todos with tags and dates. One todo ("Renew domain") is overdue.
++4. `list` (state `sorted`) — "Sort by due date" on: earliest first, undated last. Press again to return.
++5. `list` (state `filtered`) — "Filter by billing" on; press again to clear.
++6. `list` (state `sorted-filtered`) — both at once.
++7. `list` (state `new-list`) — "New list" opens an inline "List name" field in the sidebar; Enter or "Save list" opens `list-created`, the new empty list (no tag controls, empty message).
++8. `list` (state `rename-list`) — "Rename" on the Work row turns it into a "List name" field in place.
++9. `list` (state `delete-list`) — "Delete" on the Home row opens a confirmation naming the list and its 2 todos; "Delete list" leads to `home-deleted`.
++10. `list` (state `editing-todo`) — "Edit" on "Renew domain" turns the row into Title, Tags and Due date fields, with "Clear date", Save and Cancel.
++
++## Rules the screens do not show
++
++- Overdue = not done and due before today. Due today is not overdue. Done todos lose the look and keep the date.
++- The open list, tag filter and sort order are in the page address, so reload, back and bookmarks return to the same view.
++- Tags: comma-split, trimmed, case-insensitive, first spelling kept, one shared set across lists. Filter controls exist only for tags used in the open list.
++- Deleting a todo is immediate. Deleting a list asks for confirmation naming the list and its todo count.
++- Blank or repeated (ignoring capitals) list names and blank titles are refused beside the field, with the text kept.
++- Accessible names are literal: "New list", "List name", "New todo", "Tags", "Due date", "Add todo", "Done: <title>", "Sort by due date", "Filter by <tag>".
++
++## Open questions
++
++- Exact wording of the refusal messages (spec open question 5). The prototype shows none.
++- Controls and accessible names for editing todos and for renaming or deleting lists and todos (open questions 6 and 7). The prototype proposes "Edit: <title>", "Delete: <title>", "Rename list <name>", "Delete list <name>" and the edit fields "Title", "Tags", "Due date".
++- Which list opens after deleting the open one. The prototype only shows deleting a list that is not open.
++
++## Out of scope
++
++Tag management screen, search, reordering, reminders, subtasks, bulk actions, accounts, mobile layout.
++
++## For the plan
++
++- The project has no component library yet, so the mock hand-rolls its controls with Tailwind. A real set of shared components would replace them.
++- Only the "billing" filter navigates in the mock; "admin" and "planning" are inert here but behave the same in the product.
++- Only Work's "Rename", Home's "Delete" and "Renew domain"'s "Edit" lead to a state; the same controls on other rows are inert here.
+diff --git a/prototypes/todos-lists-tags-due/screens/10-first-run.naming.tsx b/prototypes/todos-lists-tags-due/screens/10-first-run.naming.tsx
+new file mode 100644
+index 0000000..7b71f91
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/10-first-run.naming.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { FirstRunView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "First run",
++  variantLabel: "Naming the first list",
++  viewport: "desktop",
++};
++
++export default function FirstRunNamingScreen() {
++  return <FirstRunView naming />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/10-first-run.tsx b/prototypes/todos-lists-tags-due/screens/10-first-run.tsx
+new file mode 100644
+index 0000000..c76c7a4
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/10-first-run.tsx
+@@ -0,0 +1,8 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { FirstRunView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = { title: "First run", viewport: "desktop" };
++
++export default function FirstRunScreen() {
++  return <FirstRunView naming={false} />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.delete-list.tsx b/prototypes/todos-lists-tags-due/screens/20-list.delete-list.tsx
+new file mode 100644
+index 0000000..8366444
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.delete-list.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Confirming a list delete",
++  viewport: "desktop",
++};
++
++export default function WorkListDeleteListScreen() {
++  return <ListView sorted={false} tag={null} scene="delete-list" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.editing-todo.tsx b/prototypes/todos-lists-tags-due/screens/20-list.editing-todo.tsx
+new file mode 100644
+index 0000000..bf3c550
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.editing-todo.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Editing a todo",
++  viewport: "desktop",
++};
++
++export default function WorkListEditingTodoScreen() {
++  return <ListView sorted={false} tag={null} scene="editing-todo" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.filtered.tsx b/prototypes/todos-lists-tags-due/screens/20-list.filtered.tsx
+new file mode 100644
+index 0000000..0638362
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.filtered.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Filtered by billing",
++  viewport: "desktop",
++};
++
++export default function WorkListFilteredScreen() {
++  return <ListView sorted={false} tag="billing" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.home-deleted.tsx b/prototypes/todos-lists-tags-due/screens/20-list.home-deleted.tsx
+new file mode 100644
+index 0000000..00fc55b
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.home-deleted.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "After deleting Home",
++  viewport: "desktop",
++};
++
++export default function WorkListHomeDeletedScreen() {
++  return <ListView sorted={false} tag={null} scene="home-deleted" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.list-created.tsx b/prototypes/todos-lists-tags-due/screens/20-list.list-created.tsx
+new file mode 100644
+index 0000000..78d6244
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.list-created.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "New list",
++  variantLabel: "Just created, empty",
++  viewport: "desktop",
++};
++
++export default function NewListCreatedScreen() {
++  return <ListView sorted={false} tag={null} scene="list-created" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.new-list.tsx b/prototypes/todos-lists-tags-due/screens/20-list.new-list.tsx
+new file mode 100644
+index 0000000..4174643
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.new-list.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "New list: name field open",
++  viewport: "desktop",
++};
++
++export default function WorkListNewListScreen() {
++  return <ListView sorted={false} tag={null} scene="new-list" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.rename-list.tsx b/prototypes/todos-lists-tags-due/screens/20-list.rename-list.tsx
+new file mode 100644
+index 0000000..942c861
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.rename-list.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Renaming a list in place",
++  viewport: "desktop",
++};
++
++export default function WorkListRenameListScreen() {
++  return <ListView sorted={false} tag={null} scene="rename-list" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.sorted-filtered.tsx b/prototypes/todos-lists-tags-due/screens/20-list.sorted-filtered.tsx
+new file mode 100644
+index 0000000..0da7420
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.sorted-filtered.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Sorted and filtered by billing",
++  viewport: "desktop",
++};
++
++export default function WorkListSortedFilteredScreen() {
++  return <ListView sorted tag="billing" />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.sorted.tsx b/prototypes/todos-lists-tags-due/screens/20-list.sorted.tsx
+new file mode 100644
+index 0000000..e1efac9
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.sorted.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Sorted by due date",
++  viewport: "desktop",
++};
++
++export default function WorkListSortedScreen() {
++  return <ListView sorted tag={null} />;
++}
+diff --git a/prototypes/todos-lists-tags-due/screens/20-list.tsx b/prototypes/todos-lists-tags-due/screens/20-list.tsx
+new file mode 100644
+index 0000000..ae9b7a9
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/screens/20-list.tsx
+@@ -0,0 +1,12 @@
++import type { ScreenMeta } from "vinta-prototype-lab";
++import { ListView } from "../shared";
++
++export const screen: Partial<ScreenMeta> = {
++  title: "Work list",
++  variantLabel: "Creation order",
++  viewport: "desktop",
++};
++
++export default function WorkListScreen() {
++  return <ListView sorted={false} tag={null} />;
++}
+diff --git a/prototypes/todos-lists-tags-due/shared.tsx b/prototypes/todos-lists-tags-due/shared.tsx
+new file mode 100644
+index 0000000..9a4dd65
+--- /dev/null
++++ b/prototypes/todos-lists-tags-due/shared.tsx
+@@ -0,0 +1,505 @@
++import { anchor, useScreenNavigation } from "vinta-prototype-lab";
++import { cx } from "~/lib/cx";
++
++// Synthetic data. "Today" in this prototype is 2026-12-08.
++const TODAY = "2026-12-08";
++
++type Todo = {
++  id: string;
++  title: string;
++  tags: string[];
++  due: string | null;
++  done: boolean;
++};
++
++// Listed in creation order, oldest first.
++const TODOS: Todo[] = [
++  { id: "invoice", title: "Send the invoice", tags: ["billing"], due: "2026-12-11", done: false },
++  { id: "roadmap", title: "Draft Q1 roadmap", tags: ["planning"], due: null, done: false },
++  { id: "domain", title: "Renew domain", tags: ["admin"], due: "2026-12-05", done: false },
++  { id: "tickets", title: "Archive old tickets", tags: ["admin"], due: "2026-12-03", done: true },
++  { id: "contractor", title: "Pay contractor", tags: ["billing", "admin"], due: "2026-12-08", done: false },
++];
++
++type ListEntry = { name: string; count: number };
++
++const WORK: ListEntry = { name: "Work", count: TODOS.length };
++const HOME: ListEntry = { name: "Home", count: 2 };
++const ERRANDS: ListEntry = { name: "Errands", count: 0 };
++const GROCERIES: ListEntry = { name: "Groceries", count: 0 };
++
++// What the sidebar and the main area show, besides the sort and filter.
++export type Scene =
++  | "none"
++  | "new-list"
++  | "rename-list"
++  | "delete-list"
++  | "list-created"
++  | "home-deleted"
++  | "editing-todo";
++
++function usedTags(todos: Todo[]): string[] {
++  return [...new Set(todos.flatMap((todo) => todo.tags))].sort();
++}
++
++const dateFormat = new Intl.DateTimeFormat("en-US", {
++  weekday: "short",
++  month: "short",
++  day: "numeric",
++  timeZone: "UTC",
++});
++
++function formatDate(iso: string): string {
++  return dateFormat.format(new Date(`${iso}T00:00:00Z`));
++}
++
++function isOverdue(todo: Todo): boolean {
++  return !todo.done && todo.due !== null && todo.due < TODAY;
++}
++
++function sortByDue(todos: Todo[]): Todo[] {
++  return [...todos].sort((a, b) => {
++    if (a.due === b.due) return 0;
++    if (a.due === null) return 1;
++    if (b.due === null) return -1;
++    return a.due < b.due ? -1 : 1;
++  });
++}
++
++const inputClass =
++  "h-9 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100";
++const buttonClass =
++  "h-9 rounded-md border border-gray-300 px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-800";
++const primaryClass =
++  "h-9 rounded-md bg-gray-900 px-3 text-sm font-medium text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300";
++const dangerClass =
++  "h-9 rounded-md bg-red-700 px-3 text-sm font-medium text-white hover:bg-red-800";
++const linkClass = "text-xs text-gray-500 hover:text-gray-900 dark:hover:text-gray-100";
++const labelClass = "flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400";
++
++export function Shell({ children }: { children: React.ReactNode }) {
++  return (
++    <div className="relative flex min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
++      {children}
++    </div>
++  );
++}
++
++type NameFormProps = {
++  defaultValue: string;
++  submitLabel: string;
++  onSubmit: () => void;
++  onCancel?: () => void;
++  anchorId: string;
++};
++
++// The "List name" field; Enter submits.
++function NameForm({ defaultValue, submitLabel, onSubmit, onCancel, anchorId }: NameFormProps) {
++  return (
++    <form
++      className="flex flex-col gap-2"
++      onSubmit={(e) => {
++        e.preventDefault();
++        onSubmit();
++      }}
++      {...anchor(anchorId)}
++    >
++      <label className={labelClass}>
++        List name
++        <input className={inputClass} defaultValue={defaultValue} />
++      </label>
++      <div className="flex gap-2">
++        <button type="submit" className={primaryClass}>
++          {submitLabel}
++        </button>
++        {onCancel && (
++          <button type="button" className={buttonClass} onClick={onCancel}>
++            Cancel
++          </button>
++        )}
++      </div>
++    </form>
++  );
++}
++
++type SidebarProps = {
++  lists: ListEntry[];
++  active?: string;
++  // "new-list" opens the inline name field, "rename-list" turns the active row into one.
++  scene?: Scene;
++  // The first-run screen supplies its own footer.
++  footer?: React.ReactNode;
++};
++
++export function Sidebar({ lists, active, scene = "none", footer }: SidebarProps) {
++  const { goToScreen } = useScreenNavigation();
++  const toList = (variant: string) => () => goToScreen("list", { variant });
++
++  return (
++    <nav
++      aria-label="Lists"
++      className="flex w-64 shrink-0 flex-col gap-1 border-r border-gray-200 p-4 dark:border-gray-800"
++      {...anchor("sidebar")}
++    >
++      <h2 className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
++        Lists
++      </h2>
++      {lists.map((list) =>
++        scene === "rename-list" && list.name === active ? (
++          <NameForm
++            key={list.name}
++            defaultValue={list.name}
++            submitLabel="Save name"
++            onSubmit={toList("default")}
++            onCancel={toList("default")}
++            anchorId="rename-list-form"
++          />
++        ) : (
++          <div
++            key={list.name}
++            className={cx(
++              "flex items-center gap-2 rounded-md px-2 py-1.5",
++              list.name === active
++                ? "bg-gray-100 dark:bg-gray-800"
++                : "hover:bg-gray-50 dark:hover:bg-gray-900",
++            )}
++          >
++            <button
++              type="button"
++              className={cx("flex flex-1 items-center justify-between text-left text-sm", list.name === active && "font-medium")}
++            >
++              <span>{list.name}</span>
++              <span className="text-xs text-gray-500">{list.count}</span>
++            </button>
++            <button
++              type="button"
++              aria-label={`Rename list ${list.name}`}
++              className={linkClass}
++              onClick={list.name === "Work" ? toList("rename-list") : undefined}
++              {...(list.name === "Work" ? anchor("rename-list") : {})}
++            >
++              Rename
++            </button>
++            <button
++              type="button"
++              aria-label={`Delete list ${list.name}`}
++              className={cx(linkClass, "hover:text-red-700")}
++              onClick={list.name === "Home" ? toList("delete-list") : undefined}
++              {...(list.name === "Home" ? anchor("delete-list") : {})}
++            >
++              Delete
++            </button>
++          </div>
++        ),
++      )}
++      <div className="mt-3">
++        {footer ??
++          (scene === "new-list" ? (
++            <NameForm
++              defaultValue="Groceries"
++              submitLabel="Save list"
++              onSubmit={toList("list-created")}
++              onCancel={toList("default")}
++              anchorId="new-list-form"
++            />
++          ) : (
++            <NewListButton onClick={toList("new-list")} />
++          ))}
++      </div>
++    </nav>
++  );
++}
++
++function NewListButton({ onClick }: { onClick?: () => void }) {
++  return (
++    <button type="button" onClick={onClick} className={buttonClass} {...anchor("new-list")}>
++      New list
++    </button>
++  );
++}
++
++function TodoForm() {
++  return (
++    <form
++      className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 p-4 dark:border-gray-800"
++      {...anchor("todo-form")}
++      onSubmit={(e) => e.preventDefault()}
++    >
++      <label className={cx(labelClass, "min-w-56 flex-1")}>
++        New todo
++        <input className={inputClass} placeholder="What needs doing?" />
++      </label>
++      <label className={cx(labelClass, "w-48")}>
++        Tags
++        <input className={inputClass} placeholder="money, home" />
++      </label>
++      <label className={cx(labelClass, "w-40")}>
++        Due date
++        <input type="date" className={inputClass} />
++      </label>
++      <button type="submit" className={primaryClass}>
++        Add todo
++      </button>
++    </form>
++  );
++}
++
++function TagChip({ tag }: { tag: string }) {
++  return (
++    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-gray-800 dark:text-gray-300">
++      {tag}
++    </span>
++  );
++}
++
++function TodoEditRow({ todo }: { todo: Todo }) {
++  const { goToScreen } = useScreenNavigation();
++  const close = () => goToScreen("list", { variant: "default" });
++  return (
++    <li
++      className="rounded-md border border-gray-900 p-3 dark:border-gray-100"
++      {...anchor("edit-todo-row")}
++    >
++      <form
++        className="flex flex-wrap items-end gap-3"
++        onSubmit={(e) => {
++          e.preventDefault();
++          close();
++        }}
++      >
++        <label className={cx(labelClass, "min-w-56 flex-1")}>
++          Title
++          <input className={inputClass} defaultValue={todo.title} />
++        </label>
++        <label className={cx(labelClass, "w-48")}>
++          Tags
++          <input className={inputClass} defaultValue={todo.tags.join(", ")} />
++        </label>
++        <label className={cx(labelClass, "w-40")}>
++          Due date
++          <input type="date" className={inputClass} defaultValue={todo.due ?? ""} />
++        </label>
++        <button type="button" className={linkClass} {...anchor("clear-due-date")}>
++          Clear date
++        </button>
++        <button type="submit" className={primaryClass}>
++          Save
++        </button>
++        <button type="button" className={buttonClass} onClick={close}>
++          Cancel
++        </button>
++      </form>
++    </li>
++  );
++}
++
++function TodoRow({ todo }: { todo: Todo }) {
++  const { goToScreen } = useScreenNavigation();
++  const overdue = isOverdue(todo);
++  const editable = todo.id === "domain";
++  return (
++    <li
++      className={cx(
++        "flex items-center gap-3 rounded-md border px-3 py-2.5",
++        overdue
++          ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40"
++          : "border-gray-200 dark:border-gray-800",
++      )}
++      {...(overdue ? anchor("overdue-todo") : {})}
++    >
++      <input
++        type="checkbox"
++        aria-label={`Done: ${todo.title}`}
++        defaultChecked={todo.done}
++        className="size-4"
++      />
++      <span className={cx("flex-1 text-sm", todo.done && "text-gray-400 line-through")}>
++        {todo.title}
++      </span>
++      <span className="flex gap-1.5">
++        {todo.tags.map((tag) => (
++          <TagChip key={tag} tag={tag} />
++        ))}
++      </span>
++      <span
++        className={cx(
++          "w-36 text-right text-xs",
++          overdue ? "font-semibold text-red-700 dark:text-red-400" : "text-gray-500",
++        )}
++      >
++        {todo.due ? formatDate(todo.due) : "No date"}
++        {overdue && " · Overdue"}
++      </span>
++      <button
++        type="button"
++        aria-label={`Edit: ${todo.title}`}
++        className={linkClass}
++        onClick={editable ? () => goToScreen("list", { variant: "editing-todo" }) : undefined}
++        {...(editable ? anchor("edit-todo") : {})}
++      >
++        Edit
++      </button>
++      <button type="button" aria-label={`Delete: ${todo.title}`} className={cx(linkClass, "hover:text-red-700")}>
++        Delete
++      </button>
++    </li>
++  );
++}
++
++function DeleteListDialog({ list }: { list: ListEntry }) {
++  const { goToScreen } = useScreenNavigation();
++  return (
++    <div className="absolute inset-0 z-10 flex items-center justify-center bg-gray-950/40">
++      <div
++        role="alertdialog"
++        aria-label={`Delete ${list.name}`}
++        className="w-96 rounded-lg bg-white p-6 shadow-xl dark:bg-gray-900"
++        {...anchor("delete-list-dialog")}
++      >
++        <h2 className="text-base font-semibold">Delete “{list.name}”?</h2>
++        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
++          This list has {list.count} todos. They are removed with it, for good.
++        </p>
++        <div className="mt-5 flex justify-end gap-2">
++          <button
++            type="button"
++            className={buttonClass}
++            onClick={() => goToScreen("list", { variant: "default" })}
++          >
++            Cancel
++          </button>
++          <button
++            type="button"
++            className={dangerClass}
++            onClick={() => goToScreen("list", { variant: "home-deleted" })}
++            {...anchor("confirm-delete-list")}
++          >
++            Delete list
++          </button>
++        </div>
++      </div>
++    </div>
++  );
++}
++
++type ListViewProps = { sorted: boolean; tag: string | null; scene?: Scene };
++
++// Screen state names are "default", "sorted", "filtered" and "sorted-filtered".
++function listVariant(sorted: boolean, tag: string | null): string {
++  return [sorted && "sorted", tag && "filtered"].filter(Boolean).join("-") || "default";
++}
++
++export function ListView({ sorted, tag, scene = "none" }: ListViewProps) {
++  const { goToScreen } = useScreenNavigation();
++
++  const created = scene === "list-created";
++  const lists =
++    scene === "home-deleted"
++      ? [WORK, ERRANDS]
++      : created
++        ? [WORK, HOME, ERRANDS, GROCERIES]
++        : [WORK, HOME, ERRANDS];
++  const open = created ? GROCERIES : WORK;
++  const listTodos = created ? [] : TODOS;
++
++  let todos = sorted ? sortByDue(listTodos) : listTodos;
++  if (tag) todos = todos.filter((todo) => todo.tags.includes(tag));
++  const tags = usedTags(listTodos);
++
++  return (
++    <Shell>
++      <Sidebar lists={lists} active={open.name} scene={scene} />
++      <main className="flex flex-1 flex-col gap-5 p-8">
++        <header className="flex items-center justify-between">
++          <h1 className="text-xl font-semibold">{open.name}</h1>
++        </header>
++
++        <TodoForm />
++
++        <section className="flex flex-wrap items-center gap-2" aria-label="Filter and sort">
++          {tags.length > 0 && <span className="text-xs font-medium text-gray-500">Tags</span>}
++          {tags.map((name) => {
++            const active = tag === name;
++            const isBilling = name === "billing";
++            return (
++              <button
++                key={name}
++                type="button"
++                aria-pressed={active}
++                aria-label={`Filter by ${name}`}
++                onClick={
++                  isBilling
++                    ? () => goToScreen("list", { variant: listVariant(sorted, active ? null : name) })
++                    : undefined
++                }
++                className={cx(
++                  "rounded-full border px-3 py-1 text-xs",
++                  active
++                    ? "border-gray-900 bg-gray-900 text-white dark:border-gray-100 dark:bg-gray-100 dark:text-gray-900"
++                    : "border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800",
++                )}
++                {...(isBilling ? anchor("filter-billing") : {})}
++              >
++                {name}
++              </button>
++            );
++          })}
++          <button
++            type="button"
++            aria-pressed={sorted}
++            onClick={() => goToScreen("list", { variant: listVariant(!sorted, tag) })}
++            className={cx(buttonClass, "ml-auto", sorted && "bg-gray-100 dark:bg-gray-800")}
++            {...anchor("sort-by-due")}
++          >
++            Sort by due date
++          </button>
++        </section>
++
++        {todos.length === 0 ? (
++          <p className="text-sm text-gray-500" {...anchor("empty-list-message")}>
++            No todos yet. Add the first one above.
++          </p>
++        ) : (
++          <ul className="flex flex-col gap-2" {...anchor("todo-list")}>
++            {todos.map((todo) =>
++              scene === "editing-todo" && todo.id === "domain" ? (
++                <TodoEditRow key={todo.id} todo={todo} />
++              ) : (
++                <TodoRow key={todo.id} todo={todo} />
++              ),
++            )}
++          </ul>
++        )}
++      </main>
++      {scene === "delete-list" && <DeleteListDialog list={HOME} />}
++    </Shell>
++  );
++}
++
++export function FirstRunView({ naming }: { naming: boolean }) {
++  const { goToScreen } = useScreenNavigation();
++  const footer = naming ? (
++    <NameForm
++      defaultValue="Work"
++      submitLabel="Save list"
++      onSubmit={() => goToScreen("list")}
++      anchorId="first-list-form"
++    />
++  ) : (
++    <NewListButton onClick={() => goToScreen("first-run", { variant: "naming" })} />
++  );
++
++  return (
++    <Shell>
++      <Sidebar lists={[]} footer={footer} />
++      <main className="flex flex-1 items-center justify-center p-8">
++        <div className="max-w-sm text-center" {...anchor("first-run-message")}>
++          <h1 className="text-xl font-semibold">Create a list to start</h1>
++          <p className="mt-2 text-sm text-gray-500">
++            Todos live in lists. Press “New list” in the sidebar to make your first one.
++          </p>
++        </div>
++      </main>
++    </Shell>
++  );
++}

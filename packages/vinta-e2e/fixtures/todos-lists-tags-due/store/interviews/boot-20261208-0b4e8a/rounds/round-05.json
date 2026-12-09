@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "round": 5,
+  "interview": {
+    "slug": "boot-20261208-0b4e8a",
+    "title": "AI-tooling setup for todos-app",
+    "skill": "vinta-bootstrap-ai-tools"
+  },
+  "intro": "Round 4 answered: no e2e, env-var, debugging or one-off-script skills; **`prepare-worktree` skill on**; `interview-ui`, `plan-architecture` and Prototype Lab **on**; maestro defaults **set**.\n\nThis round holds the follow-ups. Also checked and found empty, so not asked: files git does not carry (no `.env.example`), test-tool cache ignores (nothing generated yet), CI checks (no CI), and codegen/registries (only `react-router typegen`, which `npm run typecheck` already runs). Prototype Lab is a skill installed by its own CLI; `vinta-prototype-lab` and `vinta-ai-maestro-tab` are already in `package.json`.",
+  "groups": [
+    {
+      "id": "W",
+      "title": "Worktrees",
+      "decisions": [
+        {
+          "id": "W1",
+          "title": "How should a new worktree get its node_modules?",
+          "short": "Deps in worktrees",
+          "why": "Each worktree gets its own dependency directory; a wrong strategy is slow or stale.",
+          "context": "npm (`package-lock.json`), no virtualenv or Yarn PnP. Settled without asking: root `.claude/worktrees` (Claude Code is the only vendor; the install step adds it to `.gitignore`), and test-DB strategy stays at the default `fork-on-schema-change` (the app has no database).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "copy",
+                "label": "Copy main's node_modules",
+                "description": "Copy-on-write clone; fast on APFS.",
+                "consequences": "`skills.prepare-worktree` default deps strategy `copy`.",
+                "recommended": true
+              },
+              {
+                "value": "reinstall",
+                "label": "Reinstall with npm ci",
+                "description": "Always correct, slower.",
+                "consequences": "Default deps strategy `reinstall`."
+              }
+            ]
+          }
+        },
+        {
+          "id": "W2",
+          "title": "Should `implement-plan` run phases in a worktree by default?",
+          "short": "Worktree default",
+          "why": "It sets the default of Step 0 question (c); you can still change it per run.",
+          "context": "Solo project, short plans likely.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "no",
+                "label": "No",
+                "description": "Run in the main checkout unless asked.",
+                "consequences": "`run_options.implement-plan.use_worktree: false`.",
+                "recommended": true
+              },
+              {
+                "value": "yes",
+                "label": "Yes",
+                "description": "Always start in an isolated worktree.",
+                "consequences": "`use_worktree: true`."
+              }
+            ]
+          }
+        },
+        {
+          "id": "W3",
+          "title": "Should independent phases run concurrently by default (one worktree each)?",
+          "short": "Parallel phases",
+          "why": "It is why a plan carries a dependency graph; the cost is several app copies and a fan of PRs.",
+          "context": "Worktrees are enabled, so it is possible.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes",
+                "description": "Independent phases run in parallel lanes.",
+                "consequences": "`parallel_phases: true`.",
+                "recommended": true
+              },
+              {
+                "value": "no",
+                "label": "No",
+                "description": "One phase at a time.",
+                "consequences": "`parallel_phases: false`; `max_parallel_lanes` omitted."
+              }
+            ]
+          }
+        },
+        {
+          "id": "W4",
+          "title": "How many parallel lanes at most?",
+          "short": "Lane cap",
+          "why": "Each lane is a full runnable checkout; size it to the machine.",
+          "context": "Asked only if parallel phases are on; ignored otherwise.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "2",
+                "label": "2",
+                "description": "Light on the machine.",
+                "consequences": "`max_parallel_lanes: 2`."
+              },
+              {
+                "value": "3",
+                "label": "3",
+                "description": "Default.",
+                "consequences": "`max_parallel_lanes: 3`.",
+                "recommended": true
+              },
+              {
+                "value": "4",
+                "label": "4",
+                "description": "Heavier.",
+                "consequences": "`max_parallel_lanes: 4`."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "title": "Maestro defaults",
+      "decisions": [
+        {
+          "id": "M1",
+          "title": "Which gates should maestro run on every phase?",
+          "short": "Gates",
+          "why": "Maestro runs these in every lane; a missing gate lets breakage through.",
+          "context": "Settled commands: `typecheck` is `npm run typecheck` (differs from `npm run build`, so it lands in `commands.typecheck`), `test` is `npm test`. No lint, no e2e exist, so neither is offered.",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "typecheck",
+                "label": "typecheck",
+                "description": "`npm run typecheck` (`react-router typegen && tsc`).",
+                "consequences": "Added to `maestro.defaults.gates`.",
+                "recommended": true
+              },
+              {
+                "value": "test",
+                "label": "test",
+                "description": "`npm test` (`vitest run`).",
+                "consequences": "Added to `maestro.defaults.gates`.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "M2",
+          "title": "Narrow the phase test gate to changed files until review approves?",
+          "short": "Scoped tests",
+          "why": "Scoped runs are faster; the full command still runs after review and on merged trees.",
+          "context": "Proposed template: `npx vitest related {changed_files} --run --passWithNoTests`. `--passWithNoTests` makes it exit 0 when nothing relates to the change, e.g. a docs-only phase. maestro runs it in a plain shell, hence `npx`. The suite has one test, so the saving is small today.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "scoped",
+                "label": "Yes — scoped until review, full after",
+                "description": "Use the template above.",
+                "consequences": "`commands.test_unit_scoped` is set; full command runs after review and on every merged tree.",
+                "recommended": true
+              },
+              {
+                "value": "full",
+                "label": "No — full command every time",
+                "description": "Always run `npm test`.",
+                "consequences": "`maestro.defaults.gate_scope: full`."
+              }
+            ]
+          }
+        },
+        {
+          "id": "M3",
+          "title": "Limit how many test suites run at once?",
+          "short": "Test pool",
+          "why": "Parallel suites contending for a database or port cause flaky failures.",
+          "context": "Vitest here touches no database or fixed port.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "none",
+                "label": "No limit",
+                "description": "Suites may overlap.",
+                "consequences": "No `maestro.resources` entry.",
+                "recommended": true
+              },
+              {
+                "value": "one",
+                "label": "One suite at a time",
+                "description": "Host-wide semaphore.",
+                "consequences": "Emits `maestro.resources.test-suite` (capacity 1, scope host) and `gates.test.requires`."
+              },
+              {
+                "value": "two",
+                "label": "Two at a time",
+                "description": "Host-wide semaphore, capacity 2.",
+                "consequences": "Same, capacity 2."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

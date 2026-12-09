@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "round": 4,
+  "interview": {
+    "slug": "boot-20261208-0b4e8a",
+    "title": "AI-tooling setup for todos-app",
+    "skill": "vinta-bootstrap-ai-tools"
+  },
+  "intro": "Round 3 answered: dependency licenses **blocked** by the default list, test conventions match the existing test, model tiers left unset.\n\n**Always included** (not asked): `plan-feature`, `create-spec`, `open-pr-from-context`, the plan-execution skills (`implement-plan`, `implement-phase`, `review-phase`, `integrate-phase`, `amend-plan`), `thermo-nuclear-review-loop`, `deslop-comments`, `handoff`, and `write-unit-test` (Vitest found).\n\n**Settled without asking:** `handoff-to-client` is disabled (this is a full-stack app, not an API-only repo) and `pr-review-canvas` is disabled (code host is `other`).\n\nNow the optional skills and integrations.",
+  "groups": [
+    {
+      "id": "D",
+      "title": "Optional skills and integrations",
+      "decisions": [
+        {
+          "id": "D1",
+          "title": "Does the project have, or plan, end-to-end tests?",
+          "short": "e2e tests",
+          "why": "On `No`, `create-qa-use-cases` and the e2e sections of `plan-feature` are left out too.",
+          "context": "No Playwright or Cypress dependency, config or `e2e/` directory exists; the only test is a Vitest unit test.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`add-e2e-test` and `create-qa-use-cases` ship; asks a follow-up on a template."
+              },
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Leave it out.",
+                "consequences": "`add-e2e-test` and `create-qa-use-cases` are disabled; `plan-feature` carries no Playwright/QA references.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "D2",
+          "title": "Does adding an env var touch several files or configs?",
+          "short": "Env vars",
+          "why": "A skill nobody needs is noise in every agent's context.",
+          "context": "No `.env.example`, no compose file, no CI; `.gitignore` only ignores `.env`.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`add-env-var` ships and a drafting interview follows."
+              },
+              {
+                "value": "no",
+                "label": "No — a single .env is enough",
+                "description": "Leave it out.",
+                "consequences": "`add-env-var` is disabled.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "D3",
+          "title": "Should agents follow a root-cause-first debugging flow that pulls evidence from observability MCP servers?",
+          "short": "Debugging",
+          "why": "Without telemetry the skill's first phase collapses to local logs only.",
+          "context": "No MCP server config (`.mcp.json`) and no error tracker is in the repo.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`systematic-debugging` ships; a follow-up lists observability MCP servers."
+              },
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Leave it out.",
+                "consequences": "`systematic-debugging` is disabled.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "D4",
+          "title": "Will the project need one-off scripts that mutate production data?",
+          "short": "One-off scripts",
+          "why": "Skip for projects with no data store.",
+          "context": "The app has no database, ORM or persistence layer today (`package.json` dependencies).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`add-one-off-script` ships; follow-ups ask scripts dir, language and S3 bucket."
+              },
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Leave it out.",
+                "consequences": "`add-one-off-script` is disabled.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "D5",
+          "title": "Do you want isolated git worktrees for long plan runs?",
+          "short": "Worktrees",
+          "why": "Parallel phase execution needs worktrees; without them `implement-plan` refuses to run phases in parallel.",
+          "context": "A solo project on one machine with a small codebase. No existing `*worktree*` script was found. vinta-ai-maestro (already a devDependency) runs its own lanes in worktrees.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Work in the main checkout.",
+                "consequences": "`prepare-worktree` disabled; `parallel_phases: false`; `use_worktree: false`.",
+                "recommended": true
+              },
+              {
+                "value": "skill",
+                "label": "Yes — enable the skill",
+                "description": "An agent-driven worktree provisioner.",
+                "consequences": "`prepare-worktree` ships; follow-ups ask worktree root, deps and test-DB strategy, defaults and lane cap."
+              },
+              {
+                "value": "generate",
+                "label": "Yes — generate a provisioning script",
+                "description": "Writes `scripts/worktree/prepare.sh` and `teardown.sh`.",
+                "consequences": "Adds files under `scripts/worktree/` (inside the allowed paths); `commands.worktree_prepare`/`worktree_teardown` are set; the skill itself is disabled."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D6",
+          "title": "Should spec and planning interviews run as a browser form?",
+          "short": "Browser interviews",
+          "why": "The page is served by `vinta-ai-maestro`, already a devDependency.",
+          "context": "`vinta-ai-maestro` is installed (Node ≥ 22 required; the Dockerfile uses Node 24).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`interview-ui` ships as a whole directory; `create-spec` asks per interview whether to use browser or chat.",
+                "recommended": true
+              },
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Leave it out.",
+                "consequences": "`interview-ui` is disabled; interviews stay in chat."
+              }
+            ]
+          }
+        },
+        {
+          "id": "D8",
+          "title": "Do you want the optional architecture step between spec and plan?",
+          "short": "plan-architecture",
+          "why": "Optional per feature, so a small feature still goes straight from spec to plan.",
+          "context": "Recommended when `interview-ui` is on. The app is small today (one route), so you may rarely use it.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`plan-architecture` ships as a user-invoked skill.",
+                "recommended": true
+              },
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Leave it out.",
+                "consequences": "`plan-architecture` is disabled."
+              }
+            ]
+          }
+        },
+        {
+          "id": "I2",
+          "title": "Should agents build clickable UI prototypes with prototype-lab before planning UI features?",
+          "short": "Prototype Lab",
+          "why": "The tool installs its own skills and needs its own devDependencies.",
+          "context": "Settled partly by the repo: React 19 (`package.json`) and `vinta-prototype-lab` ^0.6.2 plus `vinta-ai-maestro-tab` are already devDependencies. Requires React 19, Node 22+. I will not install anything; the skills are installed by `prototype-lab install-skill`.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "yes",
+                "label": "Yes — enable",
+                "description": "Ship the skill.",
+                "consequences": "`integrations.prototype-lab: enabled`; maestro offers **Build prototype** between spec and plan; install step runs the tool's skill installer into `ai-tools/skills/` (printed command, not run by me here).",
+                "recommended": true
+              },
+              {
+                "value": "no",
+                "label": "No — skip",
+                "description": "Leave it out.",
+                "consequences": "`integrations.prototype-lab: disabled`."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C11",
+          "title": "Set project defaults for vinta-ai-maestro?",
+          "short": "Maestro defaults",
+          "why": "Without project defaults, every plan's `.workflow.json` repeats the gates, pools and chores, and drifts.",
+          "context": "maestro is a devDependency. Gates available from the commands found: `typecheck` (`npm run typecheck`) and `test` (`npm test`); no lint, no e2e. Details (gates, scoped tests, files git doesn't carry) are asked in the next round only if you set defaults.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "set",
+                "label": "Set project defaults",
+                "description": "Record gates and related defaults once.",
+                "consequences": "Writes a `maestro:` block; the next round asks the gates and the follow-ups.",
+                "recommended": true
+              },
+              {
+                "value": "skip",
+                "label": "Skip — plans carry everything themselves",
+                "description": "No `maestro:` block.",
+                "consequences": "Each plan's `.workflow.json` states its own gates and chores."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

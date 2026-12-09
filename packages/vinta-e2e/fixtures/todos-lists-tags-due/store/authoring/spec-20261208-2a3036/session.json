@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "spec-20261208-2a3036",
+  "skill": "create-spec",
+  "harness": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "effort": null,
+  "permission": "auto",
+  "status": "done",
+  "vendor_session": "667b1ee7-672c-4f4b-8d48-1e3fcadf1627",
+  "interview_dir": ".vinta-ai-workflows/interviews/spec-20261208-2a3036",
+  "prompt": "A local TODOs app with lists, tags and due dates. Todos live in lists I create, rename and delete, picked from a sidebar. A todo can be marked done, renamed, deleted, given tags I can filter by, and an optional due date; overdue todos stand out and a list can be sorted by due date. Everything is kept in a SQLite file on the server, read and written only through React Router loaders and actions. Single user, no login.\n\nEvery control has an accessible name, and these ones exactly: the sidebar's \"New list\" button, whose name field is labelled \"List name\" and saves on Enter; the todo form's fields \"New todo\", \"Tags\" (comma-separated) and \"Due date\" (a date input), and its \"Add todo\" button; each todo's checkbox \"Done: <title>\"; a \"Sort by due date\" control; and one \"Filter by <tag>\" control per tag.",
+  "inputs": {},
+  "artifacts": [
+    "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md"
+  ],
+  "origin": null,
+  "review": null,
+  "prototype": null,
+  "approved_at": null,
+  "delivered": 0,
+  "round": null,
+  "reason": null,
+  "claim_failures": 0,
+  "out_of_scope": [],
+  "created_at": "2026-12-08T14:11:18.701Z",
+  "updated_at": "2026-12-08T14:16:59.523Z"
+}

@@ -99,7 +99,14 @@ export async function prepare(
   project: string,
   tarballs: { maestro: string; tab: string },
   log: Log,
-  { installSkills }: { installSkills: boolean },
+  {
+    installSkills,
+    prototypeLab,
+  }: {
+    installSkills: boolean
+    /** An exact version to install instead of the newest `PROTOTYPE_LAB`: a fixture's own. */
+    prototypeLab?: string | null
+  },
 ): Promise<void> {
   const logFile = log.file('prepare.log')
   const npm = (args: readonly string[], timeoutMs = 10 * 60_000) =>
@@ -133,7 +140,8 @@ export async function prepare(
     cpSync(tarball, join(vendored, name))
     return `./.vendor/${name}`
   })
-  await npm(['install', '--save-dev', ...local, PROTOTYPE_LAB])
+  const lab = prototypeLab == null ? PROTOTYPE_LAB : `vinta-prototype-lab@${prototypeLab}`
+  await npm(['install', '--save-dev', ...local, lab])
   const npmMajor = Number((await npm(['--version'])).stdout.trim().split('.')[0])
   if (npmMajor >= 11) await npm(['install-scripts', 'approve', ...INSTALL_SCRIPTS])
   await npm(['rebuild', ...INSTALL_SCRIPTS])

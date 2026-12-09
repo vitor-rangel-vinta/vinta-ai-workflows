@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "round": 4,
+  "interview": "arch-20261208-c7130f",
+  "answers": [
+    {
+      "decision_id": "D11",
+      "status": "answered",
+      "values": [],
+      "other": "A notes file with a heading per project. Nothing sorts by date, overdue things get buried, and tags are just words I search for."
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:26:17.760Z"
+}

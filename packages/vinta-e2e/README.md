@@ -36,6 +36,43 @@ pnpm --filter vinta-e2e e2e run
 | `--permission` | `auto` | Passed to `maestro ui`. `ask` is refused because a run has nobody to answer it. |
 | `--until <stage>` | — | Stops after that stage. `--until prepare` is a free check of the setup. |
 | `--desktop` | off | Runs everything in Maestro Desktop, recorded from the screen, with no browser. macOS only. See below. |
+| `--start <stage>` | — | Starts at `spec`, `prototype`, `architecture`, `plan` or `run`, with every stage before it restored from a fixture instead of run. See below. |
+| `--fixture <name\|dir>` | the scenario's name | Which fixture `--start` restores from: a name under `fixtures/`, or a directory. |
+| `--keep-deps` | off | Keeps the run's `node_modules` when it ends. See [What a run leaves](#what-a-run-leaves). |
+
+### Starting from pre-defined stages
+
+A fixture is what a passing run's setup, spec, prototype, architecture and plan left behind. `--start` restores every stage before it from one, so a run pays only for the stages you want to look at. With `--until` it covers the usual cases:
+
+| To | Run with |
+|---|---|
+| Start with a pre-defined spec | `--start prototype` |
+| … spec and prototype | `--start architecture` |
+| … spec, prototype and architecture | `--start plan` |
+| … spec, prototype, architecture and plan | `--start run` |
+| Run the prototype only, on a pre-defined spec | `--start prototype --until prototype` |
+| Run the architecture only, on a pre-defined spec and prototype | `--start architecture --until architecture` |
+| Run the plan only, on a pre-defined spec, prototype and architecture | `--start plan --until plan` |
+
+`--start run --until verify` compares maestro's run on one fixed plan, for example a change to its prompts against `alpha`: the same command with `--source` pointing at each checkout. `--start <stage> --until prepare` restores and stops, a free check that a fixture still applies.
+
+The setup is restored too, so a restored project has the skills that were current when the fixture was captured, not your checkout's. Maestro itself is always packed from `--source`. Re-capture after a change to the bootstrap or the authoring skills that the stages you start from should see.
+
+Prepare runs as usual and then replays the fixture. Each stage's commits go in with `git am`, so the project's history reads as the live stages would have left it. The sessions' records go back to `.vinta-ai-maestro/authoring/` and their interviews' rounds and answers to `.vinta-ai-workflows/interviews/`, so the next stage starts from the restored session's page, as it does after a live one. The report marks those stages `restored`.
+
+Capture a fixture from a run that passed its plan stage:
+
+```bash
+pnpm --filter vinta-e2e e2e capture ~/.vinta-e2e/todos-lists-tags-due-20261208-1102
+```
+
+It writes `fixtures/<scenario>/`:
+- `fixture.json`: each stage's session ids and what it put in `state.json`.
+- `patches/<stage>.mbox`: the stage's commits, from `git format-patch`.
+- `store/authoring/<session>/`: the session record, its transcript and the prototype's chat.
+- `store/interviews/<session>/`: the rounds and answers.
+
+The fixture is committed, so capture scrubs it of the machine it ran on: the project, work-directory and home paths and the account name become placeholders that restore fills back in. Your git email is replaced with `person@example.invalid` and never comes back; `build-prototype` writes it into `prototype.md` as the prototype's owner. A fixture outlives maestro's version: restore points the setup's `package.json` change at the run's own tarballs.
 
 A run that fails keeps its state. Resume it at the stage that failed, or go back to an earlier stage with `--from`:
 
@@ -75,6 +112,14 @@ In the work directory:
 - `walkthrough.mp4`, or `walkthrough-failed.mp4` when a stage failed.
 - `logs/`: every command's output, the bootstrap agent's transcript (`bootstrap.jsonl`) and its report, maestro's log with the access token redacted, and a screenshot of any failed demo step.
 - The project itself, with its plan branches, and `app/`, a worktree of the finished code.
+
+Without its `node_modules`, unless the run failed. Installed dependencies are nearly all of a work directory (about 2 GB: the project's, one copy per maestro lane, and `app/`'s), so a run that passes or stops at `--until` removes every `node_modules` under it when it ends. `--keep-deps` keeps them. A `resume` reinstalls the project's with `npm ci` before it goes on, and `verify` installs `app/`'s as it always does. A failed run keeps its dependencies, since it is the one you are likely to resume or inspect. For runs from before this, or ones you kept:
+
+```bash
+pnpm --filter vinta-e2e e2e clean ~/.vinta-e2e/*/
+```
+
+It skips a work directory an e2e is still running in.
 
 The run exits 1 when any stage fails. A stage fails when:
 

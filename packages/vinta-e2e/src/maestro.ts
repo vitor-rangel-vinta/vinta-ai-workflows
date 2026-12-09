@@ -65,7 +65,7 @@ export interface RunNode {
   step: string | null
   /** Parked on a question only a person can answer (`vinta-ai-maestro node answer`). */
   asking: boolean
-  question: { question: string; choices?: string[] | null } | null
+  question: { question: string; kind?: string; choices?: string[] | null } | null
 }
 
 export interface RunStatus {

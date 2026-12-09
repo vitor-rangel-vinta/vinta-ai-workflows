@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "round": 4,
+  "interview": {
+    "slug": "spec-20261208-2a3036",
+    "title": "Todos with lists, tags and due dates — spec interview",
+    "skill": "create-spec"
+  },
+  "kind": "readback",
+  "intro": "Last round before I write the spec. Please read the summary and say whether I got anything wrong.",
+  "summary": "**Problem and audience.** One person, for their own daily task tracking on a local machine, replacing a notes file or paper. No login. Nothing in the project does this today: the project is the template with one welcome screen and no storage, so this is all new.\n\n**Framing: hypothesis.** Your success signal, in your words: *\"If we build this, I stop missing due dates: nothing overdue goes unnoticed for more than a day. It did not work if I still keep the notes file.\"* The two-week daily-use idea from round 2 is dropped, since you restated your own wording in B3. The app has no reminders, so an overdue todo shows only when the app is open.\n\n**What it does.**\n\n- **Lists.** A sidebar with a \"New list\" button; its field \"List name\" saves on Enter. Lists can be renamed and deleted. Names must be unique ignoring capitals, blank is refused, and a message appears beside the field with the text kept. Deleting a list asks for confirmation and removes its todos for good.\n- **First run.** An empty state asks for a first list; nothing is created for you.\n- **Todos.** Form fields \"New todo\", \"Tags\" (comma-separated) and \"Due date\" (a date input) with an \"Add todo\" button. Each todo has a checkbox \"Done: <title>\", can be renamed, can have its tags and due date edited later, and is deleted at once with no confirmation. A due date in the past is allowed.\n- **Tags.** One shared tag set. Entries are trimmed and matched ignoring capitals; the first spelling shown is kept. The filter has one \"Filter by <tag>\" control per tag used in the open list, and one tag filter applies at a time.\n- **Due dates.** Overdue means the due date is before today (server date); a todo due today is not overdue; a done todo never looks overdue. \"Sort by due date\" is a toggle: on is earliest first with undated todos last; off is creation order, oldest first.\n- **View state.** The open list, the tag filter and the sort live in the page address, so reload, back and bookmarks return to the same view.\n- **Storage.** A SQLite file on the server, read and written only through React Router loaders and actions. It is created automatically on first use, in a gitignored default folder that one environment variable can move (so the Docker image can mount a folder to keep data).\n- **Repeats and two tabs.** A save is blocked while it runs; deleting something already gone does nothing; with two tabs the later save wins.\n\n**Acceptance scenarios.** The eight from round 3, plus the journey you typed in E1, which I treat as a ninth: open the Work list, add \"Send the invoice\" due Friday tagged billing, sort by due date, filter by billing, tick the done ones; later create Home from the sidebar and rename it to Household. List rename was not in my eight, so this adds it.\n\n**Left out of v1.** Tag management screen, text search, drag reorder and moving todos between lists, reminders and repeating todos, subtasks, notes and priority, bulk actions and clear completed, list reorder or archive or restore, import and export or backup inside the app. The template welcome screen may be replaced; `npm ci` and `npm run build` must keep working.\n\n**Alternatives considered.** None; SQLite on the server was part of the request.\n\n**Risks and assumptions.** The data file is the only copy and a deleted list cannot be recovered, so copying the file by hand is the backup (accepted). You ticked one assumption: exactly one server process uses the file. The other three (a few hundred todos per list at most, the server's date is yours, one browser on one machine) were not ticked, so they go under Open questions with those as defaults. Which SQLite library to use, and its licence under the project's rules, is left to the plan as an Open question.\n\n**No deadline.**",
+  "groups": [
+    {
+      "id": "R",
+      "title": "Read-back",
+      "decisions": [
+        {
+          "id": "R1",
+          "title": "Anything I got wrong before I draft?",
+          "short": "Read-back",
+          "why": "The spec is written only after you confirm this summary.",
+          "input": {
+            "type": "confirm",
+            "options": [
+              {
+                "value": "looks-good",
+                "label": "Looks good",
+                "description": "Write the spec as summarised.",
+                "consequences": "The spec file is written in the next turn.",
+                "recommended": true
+              },
+              {
+                "value": "corrections",
+                "label": "Some corrections (I'll list)",
+                "description": "Type them in the field below.",
+                "consequences": "I apply them and write the spec, unless they change a decision, in which case I ask again."
+              },
+              {
+                "value": "more-to-clarify",
+                "label": "More to clarify",
+                "description": "Another round of questions.",
+                "consequences": "No spec yet."
+              },
+              {
+                "value": "stop-rethink",
+                "label": "Stop, rethink",
+                "description": "Pause the spec.",
+                "consequences": "Nothing is written."
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "Corrections, in your words"
+          }
+        }
+      ]
+    }
+  ]
+}

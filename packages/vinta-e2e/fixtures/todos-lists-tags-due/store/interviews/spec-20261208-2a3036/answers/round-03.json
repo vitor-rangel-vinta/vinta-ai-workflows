@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "round": 3,
+  "interview": "spec-20261208-2a3036",
+  "answers": [
+    {
+      "decision_id": "B3",
+      "status": "answered",
+      "values": [],
+      "other": "If we build this, I stop missing due dates: nothing overdue goes unnoticed for more than a day. It did not work if I still keep the notes file."
+    },
+    {
+      "decision_id": "F1b",
+      "status": "answered",
+      "values": [
+        "all-out"
+      ]
+    },
+    {
+      "decision_id": "H1",
+      "status": "answered",
+      "values": [
+        "default-folder-env-override"
+      ]
+    },
+    {
+      "decision_id": "H2",
+      "status": "answered",
+      "values": [
+        "auto-create"
+      ]
+    },
+    {
+      "decision_id": "H3",
+      "status": "answered",
+      "values": [
+        "none"
+      ]
+    },
+    {
+      "decision_id": "E1",
+      "status": "answered",
+      "values": [],
+      "other": "I open the app on my Work list, add 'Send the invoice' due Friday tagged billing, sort by due date, filter by the billing tag, and tick the done ones. Later I create a Home list from the sidebar and rename it to Household."
+    },
+    {
+      "decision_id": "G1",
+      "status": "answered",
+      "values": [
+        "none"
+      ]
+    },
+    {
+      "decision_id": "I1",
+      "status": "answered",
+      "values": [
+        "accept-manual-copy"
+      ]
+    },
+    {
+      "decision_id": "I2",
+      "status": "answered",
+      "values": [
+        "one-server"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:15:36.579Z"
+}

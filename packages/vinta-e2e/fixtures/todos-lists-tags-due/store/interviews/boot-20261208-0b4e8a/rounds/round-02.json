@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": {
+    "slug": "boot-20261208-0b4e8a",
+    "title": "AI-tooling setup for todos-app",
+    "skill": "vinta-bootstrap-ai-tools"
+  },
+  "intro": "Round 1 answered: all six steps run, vendor is Claude Code only.\n\n**What the analysis found** (read-only scan):\n\n- **Repo:** `todos-app`, single package (no monorepo), branch `main`, **no `origin` remote**, 2 commits (`git log`).\n- **Language / package manager:** TypeScript (`tsconfig.json`), npm (`package-lock.json`).\n- **Frameworks:** React 19 + React Router 8 framework mode with SSR (`react-router.config.ts:5`), Vite 8, Tailwind 4 (`package.json`).\n- **Scripts** (`package.json:5-10`): `dev`, `build`, `start`, `typecheck` (`react-router typegen && tsc`), `test` (`vitest run`). **No `lint` or `format` script**; no ESLint/Prettier/Biome config or dependency.\n- **Tests:** Vitest 4 (`vitest.config.ts`), one unit test `app/lib/cx.test.ts`. No e2e framework.\n- **CI / hooks:** none (no `.github/`, no pre-commit config).\n- **Deploy:** a multi-stage `Dockerfile` (node 24-alpine, `react-router-serve`); no deploy workflow.\n- **Env:** no `.env.example`; single-tenant.\n- **Existing AI artifacts:** none besides the bootstrap skills in `.claude/skills/`. No `DESIGN.md`, no `ai-plans/`.\n- **Integrations seen:** `vinta-prototype-lab` ^0.6.2, `vinta-ai-maestro` and `vinta-ai-maestro-tab` are already devDependencies.",
+  "groups": [
+    {
+      "id": "B",
+      "title": "Stack check",
+      "decisions": [
+        {
+          "id": "B1",
+          "title": "Anything the analysis missed or got wrong?",
+          "short": "Missed",
+          "why": "Every later default comes from this inventory, so a missed service or a misread framework spreads into AGENTS.md, the commands and the skills.",
+          "context": "See the inventory above: a single-package React Router 8 SSR app with Vitest, npm and a Dockerfile, and nothing else.",
+          "required": false,
+          "input": {
+            "type": "text",
+            "label": "Corrections or additions",
+            "placeholder": "e.g. The todos persist to a Postgres DB we haven't added yet; deployed to Fly.io"
+          }
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "title": "Project conventions",
+      "decisions": [
+        {
+          "id": "C1",
+          "title": "What is the source of truth for code style?",
+          "short": "Code style",
+          "why": "Agents follow it when writing code; a guessed style gets rewritten in review.",
+          "context": "No `.prettierrc`, `eslint.config.*` or `biome.json` exists and none of those packages is in `package.json`. The code uses double quotes and semicolons (`vitest.config.ts`, `react-router.config.ts`), and TypeScript is run in strict-ish template mode (`tsconfig.json`).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "none",
+                "label": "None configured — match the surrounding code",
+                "description": "Agents copy the style of the files they edit.",
+                "consequences": "AGENTS.md says there is no formatter; no `commands.format` is written.",
+                "recommended": true
+              },
+              {
+                "value": "prettier",
+                "label": "Prettier",
+                "description": "The team uses Prettier but has not committed a config yet.",
+                "consequences": "AGENTS.md names Prettier; adding it as a dependency stays a separate change."
+              },
+              {
+                "value": "biome",
+                "label": "Biome",
+                "description": "Lint + format with Biome.",
+                "consequences": "AGENTS.md names Biome; adding it stays a separate change."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "C1L",
+          "title": "Which command lints the code?",
+          "short": "Lint command",
+          "why": "Agents run the lint command in every gate, so a wrong one fails every phase, and a stand-in for a missing linter runs the same check twice.",
+          "context": "`package.json` has no `lint` script and no linter is installed. The type check (`npm run typecheck`) is a separate check and is **not** used as a stand-in.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "none",
+                "label": "No linter — leave commands.lint unset",
+                "description": "The project does not lint today.",
+                "consequences": "No `commands.lint` line is written; plan-execution skills skip their lint step and say why; the maestro gate question offers no `lint`.",
+                "recommended": true
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "C2",
+          "title": "Which test framework(s) does the project use?",
+          "short": "Tests",
+          "why": "It decides whether `write-unit-test` ships and which framework pack it carries.",
+          "context": "Vitest ^4.1.12 (`package.json:30`), `vitest.config.ts` includes `app/**/*.test.ts(x)`; one test exists, `app/lib/cx.test.ts`. No Playwright/Cypress.",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "vitest",
+                "label": "Vitest",
+                "description": "Run with `npm test` (`vitest run`).",
+                "consequences": "`commands.test_unit: npm test`; `write-unit-test` ships with the Vitest pack.",
+                "recommended": true
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "C3",
+          "title": "Which code host does the project use?",
+          "short": "Code host",
+          "why": "It picks how `implement-plan` and `open-pr-from-context` open PRs.",
+          "context": "`git remote -v` prints nothing: the repo has no `origin` yet, so the host cannot be read from it. The plan-execution skills check for a remote at run time.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "other",
+                "label": "Not decided yet (other)",
+                "description": "Records `code_host: other`.",
+                "consequences": "PR-opening blocks stay host-neutral; `pr-review-canvas` is not offered (it needs GitHub or GitLab).",
+                "recommended": true
+              },
+              {
+                "value": "github",
+                "label": "GitHub",
+                "description": "The remote will be on GitHub.",
+                "consequences": "PRs are opened with `gh`; `pr-review-canvas` becomes available in round 5."
+              },
+              {
+                "value": "gitlab",
+                "label": "GitLab",
+                "description": "The remote will be on GitLab.",
+                "consequences": "MRs are opened with `glab`; `pr-review-canvas` becomes available in round 5."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C4",
+          "title": "Should agents open PRs, or only push branches?",
+          "short": "PR policy",
+          "why": "With `branches-only`, no agent ever opens a PR, and every PR-shaped feature (canvases, PR context) has nothing to attach to.",
+          "context": "No remote and no PR template exist yet.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "agents-create",
+                "label": "Agents open PRs",
+                "description": "implement-plan and open-pr-from-context create the PR.",
+                "consequences": "Needs a remote and a logged-in `gh`/`glab` at run time.",
+                "recommended": true
+              },
+              {
+                "value": "branches-only",
+                "label": "Agents only push branches",
+                "description": "A human opens every PR.",
+                "consequences": "`pr-review-canvas` is disabled; PR descriptions are written to files for a human to paste."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C5",
+          "title": "May agent commits carry an AI co-author trailer?",
+          "short": "Co-author",
+          "why": "Every agent commit carries the answer, and a repo that forbids trailers rejects the commits that have one.",
+          "context": "No commit-message hook and no CONTRIBUTING file exist. The two existing commits use conventional prefixes (`chore:`) with no trailer.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "allowed",
+                "label": "Allowed — add the Co-Authored-By trailer",
+                "description": "Agent commits end with a Co-Authored-By line.",
+                "consequences": "`policies.ai_coauthor: allowed`.",
+                "recommended": true
+              },
+              {
+                "value": "forbidden",
+                "label": "Human-only — no trailers",
+                "description": "Commits look human-authored.",
+                "consequences": "`policies.ai_coauthor: forbidden`; every agent commit omits the trailer."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6",
+          "title": "Where does the app deploy?",
+          "short": "Deploy",
+          "why": "AGENTS.md tells agents what a change can break in production, and the plans' rollout notes follow it.",
+          "context": "A multi-stage `Dockerfile` builds an image that runs `react-router-serve ./build/server/index.js`. No deploy workflow, `vercel.json` or compose file exists.",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "docker",
+                "label": "Docker image (host not decided)",
+                "description": "Containerised via the Dockerfile; target platform unknown.",
+                "consequences": "AGENTS.md notes that the build must keep working in the Dockerfile (`npm ci`, `npm run build`).",
+                "recommended": true
+              },
+              {
+                "value": "none",
+                "label": "Not deployed yet",
+                "description": "Template only for now.",
+                "consequences": "AGENTS.md says there is no deploy path."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "C8",
+          "title": "How should implement-plan structure branches and commits?",
+          "short": "Commit strategy",
+          "why": "It decides how many branches and PRs a plan produces, which is what reviewers live with.",
+          "context": "```mermaid\nflowchart LR\n  subgraph Stacked\n    m1[main] --> p1[phase-1 PR] --> p2[phase-2 PR] --> p3[phase-3 PR]\n  end\n  subgraph Modular\n    m2[main] --> one[one branch, one PR, atomic commits per unit]\n  end\n```",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "stacked-branches",
+                "label": "Stacked branches",
+                "description": "One branch and one PR per phase, stacked.",
+                "consequences": "`policies.commit_strategy: stacked-branches`; reviewers see one PR per phase.",
+                "recommended": true
+              },
+              {
+                "value": "modular-commits",
+                "label": "Modular commits",
+                "description": "One branch and one PR per plan, with atomic commits.",
+                "consequences": "`policies.commit_strategy: modular-commits`; reviewers read the commit list as a table of contents."
+              },
+              {
+                "value": "ask",
+                "label": "Ask me each run",
+                "description": "implement-plan asks at Step 0.",
+                "consequences": "`policies.commit_strategy: ask`; the answer is cached in the plan's tracking file."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

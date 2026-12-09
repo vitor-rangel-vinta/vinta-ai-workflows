@@ -1,0 +1,203 @@
+From 2eef8a2008131ab0bab4a024e54d7144ac5cb5eb Mon Sep 17 00:00:00 2001
+From: vinta-e2e <e2e@example.invalid>
+Date: Tue, 8 Dec 2026 11:16:59 -0300
+Subject: [PATCH] docs: TODOs with lists, tags and due dates spec
+
+---
+ .../2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md   | 187 ++++++++++++++++++
+ 1 file changed, 187 insertions(+)
+ create mode 100644 ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md
+
+diff --git a/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md
+new file mode 100644
+index 0000000..64b6667
+--- /dev/null
++++ b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_SPEC.md
+@@ -0,0 +1,187 @@
++# Todos with lists, tags and due dates — Spec
++
++## 1. Business Context
++
++One person wants a local todo app for their own daily task tracking. Today they keep a notes file or paper list, which has no due dates, no tags and no way to see what is overdue. The cost of doing nothing, in their words, is missing due dates.
++
++Stated request: *"A local TODOs app with lists, tags and due dates. Todos live in lists I create, rename and delete, picked from a sidebar. A todo can be marked done, renamed, deleted, given tags I can filter by, and an optional due date; overdue todos stand out and a list can be sorted by due date. Everything is kept in a SQLite file on the server, read and written only through React Router loaders and actions. Single user, no login."*
++
++There is one user and no other stakeholder. No cost figure was given. No deadline exists.
++
++## 2. Hypothesis (to be validated)
++
++If this app is built, the requester stops missing due dates: nothing overdue goes unnoticed for more than a day. It did not work if the requester still keeps the notes file.
++
++The app has no reminders or notifications, so an overdue todo shows only when the app is open. "Unnoticed for more than a day" therefore assumes the requester opens the app at least once a day.
++
++## 3. Objectives (and how to validate Hypothesis)
++
++1. **Overdue todos are noticed within a day.**
++   - Signal: the requester reports whether any overdue todo went unseen for more than a day.
++   - Source: the requester's own judgement. The app adds no analytics.
++   - Threshold: none unseen for more than a day.
++   - Timeframe: not set by the requester. See Open questions, item 4.
++   - Kill criterion: the requester still keeps the notes file. Then the hypothesis is failed. What happens next was not decided. See Open questions, item 4.
++2. **Definition of done for the build.** Every behaviour in Decisions → Acceptance scenarios passes, and the controls carry the exact accessible names listed in Decisions → Use-cases.
++
++## 4. Decisions
++
++### 4.1 Use-cases
++
++Accessible names are a literal contract, given by the requester. Every control has an accessible name, and these ones exactly:
++
++- the sidebar's "New list" button, whose name field is labelled "List name" and saves on Enter;
++- the todo form's fields "New todo", "Tags" (comma-separated) and "Due date" (a date input), and its "Add todo" button;
++- each todo's checkbox "Done: <title>";
++- a "Sort by due date" control;
++- one "Filter by <tag>" control per tag.
++
++```mermaid
++flowchart TD
++  A[Open the app] --> B{Any lists?}
++  B -- no --> C[Empty state asks for a first list]
++  B -- yes --> D[Pick a list in the sidebar]
++  C --> E[New list]
++  E --> D
++  D --> F[Add todo with title, tags, due date]
++  F --> G[Todo appears in the list]
++  G --> H[Mark done, rename, edit tags or date, delete]
++  G --> I[Filter by tag or sort by due date]
++```
++
++1. **First run.**
++   - Actor: the requester. Trigger: opens the app and no list exists.
++   - Flow: (1) the sidebar shows only "New list"; (2) the main area says to create a list to start; (3) the todo form is not offered until a list exists.
++   - Outcome: nothing is created automatically.
++2. **Create a list.**
++   - Actor: the requester. Trigger: presses "New list".
++   - Flow: (1) a name field labelled "List name" appears; (2) they type a name and press Enter; (3) the list is saved and appears in the sidebar; (4) it opens.
++   - Outcome: a new, empty list is open. A blank name, or a name already used (ignoring capitals), is refused with a message beside the field and the typed text stays.
++3. **Rename or delete a list.**
++   - Actor: the requester. Trigger: renames or deletes a list from the sidebar.
++   - Flow for rename: same name rules as creating. Flow for delete: (1) a confirmation names the list and says how many todos it has; (2) on confirm, the list and its todos are removed for good.
++   - Outcome: the sidebar and the open view reflect the change.
++4. **Add a todo.**
++   - Actor: the requester. Trigger: fills "New todo", optionally "Tags" and "Due date", and presses "Add todo".
++   - Flow: (1) a blank title is refused with a message beside the field; (2) tags are split on commas, trimmed, matched ignoring capitals, repeats and empty entries dropped, first spelling kept; (3) a due date in the past is allowed; (4) the todo is saved and appears in the list.
++   - Outcome: the todo shows with its tags and date, and one "Filter by <tag>" control exists per tag used in the open list.
++5. **Work a todo.**
++   - Actor: the requester. Trigger: acts on a todo.
++   - Flow: tick "Done: <title>" to mark it done; rename it; edit its tags and due date, including clearing the date; delete it, which removes it at once with no confirmation.
++   - Outcome: the list shows the change.
++6. **Filter and sort.**
++   - Actor: the requester. Trigger: presses "Filter by <tag>" or "Sort by due date".
++   - Flow: choosing a tag shows only todos with that tag, one tag at a time; choosing it again clears the filter. "Sort by due date" is a toggle: on shows earliest due date first with undated todos last; off shows creation order, oldest first. The open list, the tag filter and the sort order are all kept in the page address.
++   - Outcome: reload, back and a bookmark return to the same view.
++7. **Overdue.**
++   - Actor: the requester. Trigger: opens a list holding a todo whose due date is before today.
++   - Flow: the todo stands out as overdue unless it is done. A todo due today is not overdue. "Today" is the date on the machine running the server.
++   - Outcome: overdue todos are visible without any action.
++
++There is no integration-driven flow (no webhook, job or import) and no alternative entry point: the page is the only way in.
++
++### 4.2 State transitions & edge cases
++
++A todo has two states.
++
++```mermaid
++stateDiagram-v2
++  [*] --> Open: add todo
++  Open --> Done: tick the done checkbox
++  Done --> Open: untick
++  Open --> [*]: delete
++  Done --> [*]: delete
++```
++
++A list exists or is deleted; deleting a list deletes its todos at the same time.
++
++- **Overdue is derived, not a state.** It is true when the todo is not done and its due date is before today. Marking a todo done removes the overdue look and keeps its due date. Unticking brings it back if the date has passed.
++- **Blank title or list name:** refused, message beside the field, typed text kept.
++- **Repeated list name:** refused, ignoring capitals. Todo titles may repeat.
++- **Tags:** trimmed, matched ignoring capitals, first spelling kept, empty entries and repeats on one todo dropped. One tag set is shared by all lists. The filter controls show only tags used by todos in the open list, so a tag that no todo in the list carries has no control.
++- **Past due date:** allowed; the todo is overdue at once.
++- **Idempotency:** a save is blocked while it runs, so a double click does not add two todos. Deleting something already deleted does nothing and the page shows the current data. Adding the same title twice by two separate actions makes two todos.
++- **Concurrency:** one person, but two browser tabs are possible. The later save wins. A stale tab can overwrite a newer name; no conflict message is shown.
++- **Time-bounded behaviour:** the only one is the overdue rule above. There are no expiries, reminders or scheduled jobs.
++- **Data file missing or empty:** created automatically when first needed, so the first-run screen appears with no setup step.
++
++### 4.3 Acceptance scenarios
++
++1. **Happy.** Given no lists exist, when I press "New list", type "Home" in "List name" and press Enter, then "Home" appears in the sidebar and is open.
++2. **Happy.** Given the list "Home" is open, when I fill "New todo" with "Pay rent", "Tags" with "money, home" and "Due date" with a date, and press "Add todo", then the todo appears with both tags and its date, and one "Filter by money" and one "Filter by home" control exist.
++3. **Happy.** Given a todo "Pay rent", when I check "Done: Pay rent", then it is marked done and reloading the page keeps it done.
++4. **Edge.** Given a todo that is not done with a due date yesterday, then it stands out as overdue; when I mark it done, then it no longer does. A todo due today is not overdue.
++5. **Edge.** Given todos with dates and one without, when I press "Sort by due date", then the earliest date is first and the undated todo is last; pressing it again restores creation order.
++6. **Filter.** Given todos tagged "money" and "home", when I press "Filter by money", then only the "money" todos show and the address records it; reloading keeps it.
++7. **Error.** Given the "List name" field is empty or holds a name that exists ("home" when "Home" exists), when I press Enter, then a message appears beside the field, nothing is saved and my text stays.
++8. **Data.** Given a list with todos, when I delete it and confirm, then the list and its todos are gone, including after the server restarts.
++9. **End to end journey, from the requester.** I open the app on my Work list, add "Send the invoice" due Friday tagged billing, sort by due date, filter by the billing tag, and tick the done ones. Later I create a Home list from the sidebar and rename it to Household.
++
++### 4.4 Negative scope
++
++Each of these is out of v1 because the request does not name it. The tag-management screen was excluded explicitly by the requester; the others were confirmed out in the read-back.
++
++- A screen to rename, merge or delete tags. Tags exist only through the todos that carry them.
++- Text search.
++- Drag to reorder todos, and moving a todo to another list.
++- Reminders, notifications and repeating todos.
++- Subtasks, notes and priority.
++- Bulk actions and "clear completed".
++- Reordering, archiving or restoring lists.
++- Import, export or backup from inside the app.
++- Sign-in, accounts, sharing and more than one user (the request says single user, no login).
++- A conflict message for edits from a stale tab.
++
++Hands-off: the install and build commands (`npm ci`, `npm run build`) must keep working, because the container image runs both.
++
++### 4.5 What exists today
++
++Nothing in the project does this today. Looked at: the routes, the home screen, the root layout, the shared helpers, the project instructions, the container build file, and the installed packages. The project is the framework template with one welcome screen and no storage.
++
++| Existing capability | Relation | Decision | Evidence |
++| --- | --- | --- | --- |
++| One index route showing the template welcome screen | Replaces | The welcome screen may be replaced; there is no other route to keep | `app/routes.ts:3`, `app/routes/home.tsx:11`, `app/welcome/welcome.tsx` |
++| Root layout and error screen | Reuses | The new screens render inside it | `app/root.tsx:26`, `app/root.tsx:48` |
++| Storage | Nothing exists | "No persistent storage exists yet", no database, no environment variables; this feature adds the first | `CLAUDE.md` (Project Overview, Environment Variables) |
++| Container image build | Hands-off | `npm ci` and `npm run build` must keep working; the deploy target is undecided | `CLAUDE.md` (Deployment), `Dockerfile` |
++
++## 5. Alternatives considered
++
++Alternatives considered: none — the request fixes the storage as a SQLite file on the server, read and written through loaders and actions.
++
++## 6. Open questions
++
++1. **Which SQLite library, and is its licence acceptable under the project's dependency rules?** Recommended default: check the licence of the candidate (`npm view <package> license`) before installing, and stop and ask if it is on the forbidden list or unclear. Answer from: the requester, at planning. Needed before: planning. Unblocks: the data-access phase.
++2. **Does a list stay at a few hundred todos or fewer?** Default: yes, with no paging or limit. Not ticked as an assumption by the requester. Answer from: the requester. Needed before: planning. Unblocks: whether the plan adds paging.
++3. **Is the server's date the requester's date, and is the app used in one browser on one machine?** Default: yes to both. Not ticked as assumptions. Answer from: the requester. Needed before: implementation. Unblocks: whether overdue needs the browser's time zone.
++4. **Over what period is the hypothesis judged, and what happens if it fails?** Default: two weeks of use; if the notes file is still kept, revisit the app's scope. The requester gave the signal but no period or next step. Answer from: the requester. Needed before: launch.
++5. **The exact words of the messages** for a blank name, a repeated list name and a blank todo title. Default: short plain sentences chosen in the plan, then checked in the end-to-end tests. Answer from: the requester. Needed before: implementation.
++6. **Which controls edit a todo's title, tags and due date after creation, and what are their accessible names?** The request names no such controls; it was decided that tags and due date can be edited. Default: the plan proposes names that follow the pattern of the listed ones. Answer from: the requester. Needed before: planning.
++7. **Names and controls for rename and delete of lists and of todos** (the request lists only "New list"). Default: same as item 6. Answer from: the requester. Needed before: planning.
++
++## 7. Risks assumed
++
++- **The data file is the only copy, and a deleted list or todo cannot be recovered.**
++  - Assumption: copying the file by hand is an acceptable backup.
++  - Mitigation: accepted, no mitigation. The plan names the file's location so the requester knows what to copy.
++  - Likelihood low, severity medium.
++- **Data is lost when the container is replaced.**
++  - Assumption: the container image keeps data only if a folder from the host is mounted over the data location.
++  - Mitigation: the file location is changeable with one setting so the image can point it at a mounted folder. The deploy target is not decided.
++  - Likelihood medium if the image is used, severity high.
++- **Two copies of the app writing to the same file.**
++  - Assumption (confirmed by the requester): exactly one server process uses the file at a time.
++  - Mitigation: none; if it breaks, writes can fail or overwrite each other.
++  - Likelihood low, severity medium.
++- **A stale second tab overwrites a newer name.**
++  - Assumption: the later save wins and no conflict message is needed for one person.
++  - Mitigation: accepted.
++  - Likelihood low, severity low.
++- **The overdue signal depends on opening the app.**
++  - Assumption: the requester opens it at least once a day, because there are no reminders.
++  - Mitigation: none in v1. This could make the hypothesis fail for a reason that has nothing to do with the app's design.
++  - Likelihood medium, severity medium.
++- **Changing the tables later.**
++  - Assumption: the first set of tables can be altered later by a versioned step.
++  - Mitigation: the plan includes a versioned table setup that is safe to run twice and can be rolled back.
++  - Likelihood medium, severity low.

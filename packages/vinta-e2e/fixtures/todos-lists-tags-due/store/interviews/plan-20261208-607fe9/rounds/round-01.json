@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": {
+    "slug": "plan-20261208-607fe9",
+    "title": "Todos with lists, tags and due dates — plan interview",
+    "skill": "plan-feature"
+  },
+  "kind": "questions",
+  "intro": "**Settled by your brief:** no feature flag (so no flag-removal phase), three `claude-sonnet-5-5` implementers (Tier 2), one foundation phase for storage and layout, then lists, tags and due dates as three phases in the same wave, and the accessible names the spec fixes (\"New list\", \"List name\", \"New todo\", \"Tags\", \"Due date\", \"Add todo\", \"Done: <title>\", \"Sort by due date\", \"Filter by <tag>\").\n\n**Settled by the architecture:** `node:sqlite` (AD1), one store module per aggregate (AD2), routes declared as stubs by the foundation phase only (AD3), migration 0001 holds the whole schema (AD9), data file at `TODOS_DB_PATH` (AD10), the first remaining list opens after deleting the open one (AD7).\n\n**Settled by the prototype:** the screens, states and rules in `prototype.md`. Its open question about which list opens after a delete is answered by AD7.\n\nThis round asks the architecture's and prototype's open questions, plus the one planning problem your wave shape creates: the three parallel phases all touch the todo form and list view.",
+  "groups": [
+    {
+      "id": "A",
+      "title": "Open questions to settle",
+      "decisions": [
+        {
+          "id": "A1",
+          "title": "Which accessible names do the controls the spec does not list get?",
+          "short": "Extra accessible names",
+          "why": "The spec fixes names for the add and filter controls only; the plan must fix the rest as literals so tests and implementers agree (spec open questions 6 and 7).",
+          "context": "The prototype proposes: **\"Edit: <title>\"**, **\"Delete: <title>\"**, **\"Rename list <name>\"**, **\"Delete list <name>\"**, and the edit-row fields **\"Title\"**, **\"Tags\"**, **\"Due date\"**, plus \"Clear date\", \"Save\" and \"Cancel\". The architecture's open question `OQ-names` defaults to the same.",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "options": [
+              {
+                "value": "prototype",
+                "label": "Use the prototype's names",
+                "description": "Edit: <title>, Delete: <title>, Rename list <name>, Delete list <name>, fields Title / Tags / Due date.",
+                "consequences": "Each name goes into the owning phase's Acceptance as a literal and into its entry-point test. No extra phase.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "A2",
+          "title": "What are the exact refusal messages?",
+          "short": "Refusal messages",
+          "why": "Tests assert these strings, so they are chosen once in the plan (spec open question 5).",
+          "context": "Three messages: blank list name, repeated list name (ignoring capitals), blank todo title. All show beside the field with the typed text kept.",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "other_label": "Different wording",
+            "other_placeholder": "Blank list name: …; repeated: …; blank title: …",
+            "options": [
+              {
+                "value": "short-plain",
+                "label": "Short plain sentences",
+                "description": "\"Enter a list name.\" · \"A list with that name already exists.\" · \"Enter a title.\"",
+                "consequences": "The strings live in `app/lib/names.ts` (foundation phase) and the lists and tags/due phases import them; one place to change later.",
+                "recommended": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "A3",
+          "title": "Is the server's local date the date that decides \"overdue\", and is the app used in one browser on one machine?",
+          "short": "What is \"today\"",
+          "why": "Decides whether the due-dates phase needs any browser time-zone handling (spec open question 3, architecture AD11 and OQ-today).",
+          "context": "The spec's overdue rule says \"today\" is the date on the machine running the server. A container running in UTC could show overdue at a different hour than the requester's local day (architecture risk R8).",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "options": [
+              {
+                "value": "server-local",
+                "label": "Yes — server's local date, one machine",
+                "description": "`isOverdue(todo, today)` takes today from the loader; logs carry ids and error names only; the container sets `TZ` if needed.",
+                "consequences": "No client time-zone code. The Dockerfile is not touched by this plan; `TZ` is a note in Risk & Rollout Notes.",
+                "recommended": true,
+                "tags": [{ "label": "Matches AD11 default", "tone": "ok" }]
+              },
+              {
+                "value": "browser-tz",
+                "label": "Use the browser's date",
+                "description": "The client sends its local date with each request.",
+                "consequences": "Contradicts the spec's stated rule and needs a spec change first. The due-dates phase grows a client date source and the loader becomes dependent on it.",
+                "tags": [{ "label": "Spec change", "tone": "warn" }]
+              }
+            ]
+          }
+        },
+        {
+          "id": "A4",
+          "title": "Does a list stay at a few hundred todos or fewer?",
+          "short": "List size",
+          "why": "If yes, no paging or limit is planned (spec open question 2, `OQ-size`).",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "options": [
+              {
+                "value": "few-hundred",
+                "label": "Yes — no paging",
+                "description": "Indexes on `todos(list_id)` and `todo_tags(tag_id)` only.",
+                "consequences": "No paging phase and no limit in the todos store.",
+                "recommended": true
+              },
+              {
+                "value": "thousands",
+                "label": "Could reach thousands",
+                "description": "Add paging or a limit to the todos store.",
+                "consequences": "The todos store and list view gain paging parameters in the address, which changes the foundation's signatures."
+              }
+            ]
+          }
+        },
+        {
+          "id": "A5",
+          "title": "Over what period is the hypothesis judged, and what happens if it fails?",
+          "short": "Hypothesis period",
+          "why": "The spec has the signal but no period or next step (open question 4). It affects no phase, only the plan's Open Questions.",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "options": [
+              {
+                "value": "two-weeks",
+                "label": "Two weeks; revisit scope if the notes file is still kept",
+                "description": "Recorded in the plan's Open Questions as the agreed default.",
+                "consequences": "No code or phase effect.",
+                "recommended": true
+              }
+            ]
+          },
+          "waivable": true
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Splitting the parallel wave",
+      "decisions": [
+        {
+          "id": "B1",
+          "title": "How do the lists, tags and due-dates phases avoid editing the same files in one wave?",
+          "short": "Same-wave file overlap",
+          "why": "Three phases on separate branches that all edit the todo form, todo row, todos store and list view collide at the wave merge.",
+          "context": "Where each phase's work lands in the architecture:\n\n- **Lists**: `lists.server.ts`, `actions.lists.ts`, `Sidebar.tsx`, `lists.tsx`, `lists.index.tsx`.\n- **Tags**: `tags.server.ts`, `lib/tags.ts`, `TagFilter.tsx`, plus the `Tags` field in `TodoForm.tsx` / `TodoRow.tsx`, and the tag filter in `todos.server.ts` and `lists.$listId.tsx`.\n- **Due dates**: `lib/overdue.ts`, `SortToggle.tsx`, plus the `Due date` field in `TodoForm.tsx` / `TodoRow.tsx`, the sort in `todos.server.ts` and `lists.$listId.tsx`.\n\nTags and due dates both need `TodoForm`, `TodoRow`, `todos.server.ts`, `actions.todos.ts` and `lists.$listId.tsx`.\n\n```mermaid\nflowchart LR\n  F[Phase 1: storage + layout foundation] --> L[Phase 2: lists]\n  F --> T[Phase 3: tags]\n  F --> D[Phase 4: due dates]\n```",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "options": [
+              {
+                "value": "foundation-owns-shared",
+                "label": "Foundation owns the shared files; each lane fills its own",
+                "description": "Phase 1 writes the whole todos store, todo actions, TodoForm, TodoRow and the list view with working add / rename / done / delete and with the tag and date fields wired to stubs (the tags store, `isOverdue`, the sort parameter) that the later phases fill in. Phase 3 and 4 fill in their own modules: `tags.server.ts` + `lib/tags.ts` + `TagFilter.tsx`, and `lib/overdue.ts` + `SortToggle.tsx`, each behind a prop or function the foundation already wires.",
+                "consequences": "Foundation grows (about the size of the whole todo path) and runs alone in wave 1. The three wave-2 phases then touch disjoint files, so they merge cleanly. Needs a contract test in Phase 1 for each seam: tag normalisation signature, `isOverdue(todo, today)`, and the sort/filter parameters.",
+                "recommended": true,
+                "tags": [{ "label": "Disjoint files", "tone": "ok" }]
+              },
+              {
+                "value": "edge-tags-then-due",
+                "label": "Parallel lanes, but due dates depends on tags",
+                "description": "Lists and tags run in wave 2; due dates waits for tags because both edit the form, row, todos store and list view.",
+                "consequences": "Two waves after the foundation instead of one. Contradicts your brief that all three run side by side, so only pick it if the file overlap worries you."
+              },
+              {
+                "value": "accept-overlap",
+                "label": "Keep all three parallel and accept merge conflicts",
+                "description": "Each phase edits the shared form, row, store and view in its own branch.",
+                "consequences": "Same-wave overlap on five files; the wave merge needs conflict resolution by an agent. The plan states the overlap under the Execution graph.",
+                "tags": [{ "label": "Merge conflicts", "tone": "warn" }]
+              }
+            ]
+          }
+        },
+        {
+          "id": "B2",
+          "title": "Which checks must every phase pass?",
+          "short": "Gates",
+          "why": "Every phase's workflow node runs these. The project already supplies `typecheck` and `test`; the Dockerfile image depends on `npm ci` and `npm run build`.",
+          "context": "`.vinta-ai-workflows.yaml` sets `maestro.defaults.gates` to `typecheck` and `test`. The spec's hands-off rule says a change must not break `npm ci` or `npm run build`. There is no linter and no CI.",
+          "input": {
+            "type": "single",
+            "allow_other": true,
+            "options": [
+              {
+                "value": "typecheck-test-build",
+                "label": "typecheck + test + build",
+                "description": "Add a `build` gate (`npm run build`) beside the project's two.",
+                "consequences": "A phase that breaks the image build fails its own gate. The plan declares the one `build` gate and tells you it could move to `maestro.gates` in the project file.",
+                "recommended": true
+              },
+              {
+                "value": "typecheck-test",
+                "label": "typecheck + test only",
+                "description": "Use the project's defaults and declare nothing.",
+                "consequences": "A broken `npm run build` shows up only when someone builds the image."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

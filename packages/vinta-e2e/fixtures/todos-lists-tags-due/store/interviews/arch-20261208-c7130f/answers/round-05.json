@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "round": 5,
+  "interview": "arch-20261208-c7130f",
+  "answers": [
+    {
+      "decision_id": "RB",
+      "status": "answered",
+      "values": [
+        "looks-good"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:26:58.811Z"
+}

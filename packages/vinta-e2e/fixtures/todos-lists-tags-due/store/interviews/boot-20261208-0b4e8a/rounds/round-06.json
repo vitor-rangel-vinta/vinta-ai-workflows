@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "round": 6,
+  "interview": {
+    "slug": "boot-20261208-0b4e8a",
+    "title": "AI-tooling setup for todos-app",
+    "skill": "vinta-bootstrap-ai-tools"
+  },
+  "kind": "readback",
+  "intro": "This is everything I'll set up. Nothing is written until you confirm.",
+  "summary": "## Setup read-back\n\n**Vendors / steps:** Claude Code only. All six sub-skills run (plan migration is skipped automatically: no old plans found).\n\n**Commands:** lint: *none* (no linter; lint step skipped) · type check: `npm run typecheck` · tests: `npm test` (Vitest) · build: `npm run build` · scoped tests: `npx vitest related {changed_files} --run --passWithNoTests` · e2e: none.\n\n**Policies:** code host `other` (no remote yet) · agents open PRs (needs a remote at run time) · AI co-author trailer allowed · stacked branches, one PR per phase · dependency licenses **blocked** (GPL-2.0-only, GPL-3.0-only, AGPL-3.0-only, SSPL-1.0) · no model tiers set · deploy: Docker image, host undecided.\n\n**Skills that ship:** always on: `plan-feature`, `create-spec`, `create-qa-use-cases` is **off** (no e2e), `open-pr-from-context`, `implement-plan` (+ `implement-phase`, `review-phase`, `integrate-phase`), `amend-plan`, `thermo-nuclear-review-loop`, `deslop-comments`, `handoff`, `write-unit-test` (Vitest; describe/it, inline data, plain expect, co-located `*.test.ts(x)`). Chosen: `prepare-worktree` (root `.claude/worktrees`, deps `copy`, test DB `fork-on-schema-change`), `interview-ui`, `plan-architecture`. Off: `add-e2e-test`, `add-env-var`, `systematic-debugging`, `add-one-off-script`, `handoff-to-client`.\n\n**Worktrees:** `use_worktree: false` by default; parallel phases **on**, up to 3 lanes.\n\n**Integrations:** `prototype-lab` enabled (React 19; `vinta-prototype-lab` and `vinta-ai-maestro-tab` already in `package.json`); the install step prints its skill-install command, I do not run it. `pr-review-canvas` disabled (code host is not GitHub/GitLab).\n\n**Maestro defaults:** gates `typecheck`, `test`; tests scoped until review, full after; no test-suite pool limit. No env files, cache ignores, CI checks, codegen or registries.\n\n**Existing artifacts:** none; no `DESIGN.md` (`design_md: absent`).\n\n**Files written outside `AGENTS.md`, `.vinta-ai-workflows.yaml`, `ai-tools/` and `.claude/`:** `.gitignore` (already added `.vinta-ai-workflows/`; the install step also adds `.claude/worktrees/`), `package.json` (a `setup:ai-tools` script alias), `ai-plans/.gitkeep`. Nothing is installed.\n\n**Open questions:** none. Note that `create-qa-use-cases` is off because you answered no e2e tests.",
+  "groups": [
+    {
+      "id": "R",
+      "title": "Read-back",
+      "decisions": [
+        {
+          "id": "R1",
+          "title": "Does this match what you want set up?",
+          "short": "Confirm",
+          "waivable": false,
+          "input": {
+            "type": "confirm",
+            "options": [
+              {
+                "value": "looks-good",
+                "label": "Looks good",
+                "description": "Write the config, then run the sub-skills.",
+                "recommended": true
+              },
+              {
+                "value": "corrections",
+                "label": "Some corrections (I'll list)",
+                "description": "Say what to change in the box below."
+              },
+              {
+                "value": "more",
+                "label": "More to clarify",
+                "description": "I'll ask the follow-up questions in another round."
+              },
+              {
+                "value": "stop",
+                "label": "Stop, rethink",
+                "description": "Nothing is written. Say what to rethink."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    }
+  ]
+}

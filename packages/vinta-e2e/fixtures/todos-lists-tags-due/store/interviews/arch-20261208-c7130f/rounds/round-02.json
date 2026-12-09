@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": { "slug": "arch-20261208-c7130f", "title": "Todos with lists, tags and due dates — architecture", "skill": "plan-architecture" },
+  "intro": "Round 2 of 3: **data and flows**. Round 1 is settled as you answered:\n\n- **D1:** built-in `node:sqlite`, no new dependency.\n- **D2:** a module per aggregate (`lists.server.ts`, `todos.server.ts`, `tags.server.ts`) behind `app/db/connection.server.ts`, with a foundation phase fixing the schema and function signatures first.\n- **D3:** `lists.tsx` layout, `lists._index`, `lists.$listId`, with mutations on resource routes `lists.actions` and `todos.actions`; only the foundation phase edits `app/routes.ts`.\n- **D4:** pure rules in `app/lib/`, UI in `app/components/`.\n\nNothing you answered conflicts with the spec. The four decisions below fix the tables, the two flows that cross modules, and what happens on a partial failure.",
+  "groups": [
+    {
+      "id": "C",
+      "title": "Data model",
+      "decisions": [
+        {
+          "id": "D5",
+          "title": "How are tags stored?",
+          "short": "Tag storage",
+          "why": "The tags module and the todos module both touch tags; the shape decides who owns what and how the filter controls are computed.",
+          "context": "Spec §4.2: *\"One tag set is shared by all lists. The filter controls show only tags used by todos in the open list.\"* Tags are matched ignoring capitals and the first spelling is kept. No tag screen exists (negative scope), so a tag exists only through the todos that carry it. Prototype `list` screen: one \"Filter by <tag>\" control per tag in the open list, one active at a time.",
+          "explainer": "```mermaid\nerDiagram\n  LISTS ||--o{ TODOS : has\n  TODOS ||--o{ TODO_TAGS : carries\n  TAGS ||--o{ TODO_TAGS : labels\n  TAGS {\n    integer id PK\n    text name \"unique, NOCASE\"\n  }\n  TODO_TAGS {\n    integer todo_id FK\n    integer tag_id FK\n  }\n```\n\nOption A above. Option B keeps tags as text on the todo:\n\n```mermaid\nerDiagram\n  LISTS ||--o{ TODOS : has\n  TODOS {\n    integer id PK\n    text tags \"comma-joined, normalised\"\n  }\n```",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "tags-join",
+                "label": "tags table + todo_tags join",
+                "description": "A `tags` table with a case-insensitive unique name (first spelling kept) and a `todo_tags(todo_id, tag_id)` join table. Filter controls come from a join query for the open list.",
+                "consequences": "The \"one shared tag set, first spelling kept\" rule is enforced by the database. Needs a small upsert-by-name step inside the add/edit transaction, and a tag no todo carries is simply an orphan row (never shown). The tags phase owns `tags.server.ts`; the todos phase calls it from its transaction.",
+                "recommended": true
+              },
+              {
+                "value": "tags-column",
+                "label": "Tags as text on the todo",
+                "description": "Store the normalised tags in one column on `todos` and derive the filter controls in code.",
+                "consequences": "No join and no tags module, but \"first spelling kept across lists\" cannot be kept consistently (each todo stores its own spelling), and filtering needs string matching. Departs from the spec's shared tag set."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "D6",
+          "title": "How are the due date and the done state stored, and what is creation order?",
+          "short": "Dates and order",
+          "why": "Overdue and sort are the product's point; their comparisons must be right on the server's date and stable.",
+          "context": "Spec: the due date is a date input (a day, no time), optional, can be cleared, may be in the past; \"today\" is the server machine's date; due today is not overdue; sort puts undated last; off means creation order, oldest first. A todo has two states, done and open (spec §4.2) and unticking brings the overdue look back, so the date is kept when done.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "iso-text",
+                "label": "ISO date text, integer id order",
+                "description": "`due_date` as `YYYY-MM-DD` text (null when none), `done` as 0/1, and creation order by the auto-increment `id`. The server computes today as a local `YYYY-MM-DD` and `app/lib/overdue.ts` compares strings.",
+                "consequences": "No time zone arithmetic, because the value is the day the person picked. ISO text sorts correctly, with `ORDER BY due_date IS NULL, due_date, id` for sort. Creation order by `id` needs no timestamp column. The format must be validated on save.",
+                "recommended": true
+              },
+              {
+                "value": "epoch",
+                "label": "Epoch timestamps",
+                "description": "Store the due date as a timestamp and `created_at` as a timestamp.",
+                "consequences": "Adds time zone conversion for a field that has no time, and a created-at tie-break for todos added in the same second."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "title": "Flows and consistency",
+      "decisions": [
+        {
+          "id": "D7",
+          "title": "How do mutations return to the page, and which list opens after the open list is deleted?",
+          "short": "Mutation flow",
+          "why": "Every action in the spec follows one pattern; it decides refusals beside the field with text kept, double-submit blocking and what the URL shows.",
+          "context": "Spec: a refused save shows a message beside the field and keeps the typed text; a save is blocked while it runs; open list, tag filter and sort live in the page address. The prototype leaves open which list opens after deleting the open one (annotation `delete-list-open-question`: the first remaining list, or first-run when none is left).",
+          "explainer": "```mermaid\nsequenceDiagram\n  participant P as Page lists.$listId\n  participant A as todos.actions\n  participant S as todos.server.ts\n  participant D as SQLite file\n  P->>A: POST add todo (fetcher, intent in form)\n  A->>S: validate, then addTodo\n  S->>D: transaction: insert todo, upsert tags, link\n  alt refused\n    A-->>P: 422 with field errors, text kept\n  else saved\n    A-->>P: ok, loader of the open list revalidates\n  end\n```",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "fetcher-revalidate",
+                "label": "Fetchers to resource routes, loaders revalidate",
+                "description": "Forms use `useFetcher` pointed at `lists.actions` or `todos.actions`. The action returns field errors (kept in the fetcher so the text stays) or succeeds, and React Router revalidates the loaders. After deleting the open list the action redirects to the first remaining list, or to `/lists` (first-run) when none is left.",
+                "consequences": "The fetcher's state is the double-submit guard (disable while submitting). The URL (`/lists/:id?tag=&sort=due`) does not change on todo actions. Creating a list redirects to the new list. Fixes the prototype's open question with the first-remaining-list rule.",
+                "recommended": true
+              },
+              {
+                "value": "form-redirect",
+                "label": "Plain forms that redirect back",
+                "description": "Forms post with `<Form>`, the action redirects back to the current URL, and refusals come back through the action data on the page.",
+                "consequences": "Works without client JS, but errors must be carried to the page through the route that owns the form, so refusals from `todos.actions` do not reach the page without a redirect with state. Harder to keep typed text."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "D8",
+          "title": "Which writes are atomic, and how does a list delete remove its todos?",
+          "short": "Atomic writes",
+          "why": "A partial failure must not leave a todo without its tags or a list's todos behind.",
+          "context": "Spec: *\"deleting a list deletes its todos at the same time\"*; deleting something already deleted does nothing; one server process uses the file at a time; adding the same title twice makes two todos. Todo add/edit writes the todo, creates missing tags and replaces the todo's tag links. The `node:sqlite` API is synchronous, so a transaction is a `BEGIN`/`COMMIT` around plain calls.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "fk-cascade-tx",
+                "label": "Foreign keys with cascade, one transaction per action",
+                "description": "Enable `PRAGMA foreign_keys = ON` on connect. `todos.list_id` and `todo_tags` use `ON DELETE CASCADE`. Each module function that writes more than one row (add/edit todo, delete list) runs in one transaction from `connection.server.ts`'s helper. Deletes of missing rows are no-ops.",
+                "consequences": "The database guarantees no orphan todos or links. The connection module owns the transaction helper, so the other modules do not write their own. Orphan tags can remain and are never shown.",
+                "recommended": true
+              },
+              {
+                "value": "explicit-deletes",
+                "label": "Explicit deletes in code",
+                "description": "Delete todos, links and the list with separate statements inside a transaction, with no foreign keys.",
+                "consequences": "No cascade rules to learn, but a missed statement in a later phase leaves orphans and nothing in the schema stops it."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    }
+  ]
+}

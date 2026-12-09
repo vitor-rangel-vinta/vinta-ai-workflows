@@ -23,12 +23,19 @@ export function renderReport(state: State): string {
         ? 'not run'
         : record.status === 'failed'
           ? `**failed**: ${record.error ?? ''}`
-          : record.status
+          : record.restored === true
+            ? 'restored'
+            : record.status
     lines.push(
       `| ${stage} | ${result.replace(/\|/g, '\\|').replace(/\n/g, ' ')} | ${record === undefined ? '' : minutes(record.seconds)} |`,
     )
   }
   lines.push('')
+  if (state.fixture !== undefined)
+    lines.push(
+      `Started at **${state.fixture.start}**; the stages before it were restored from \`${state.fixture.dir}\`.`,
+      '',
+    )
   if (state.spec !== undefined)
     lines.push(
       `- **Spec**: \`${state.spec.path}\`, ${state.spec.rounds} rounds (session \`${state.spec.session}\`)`,

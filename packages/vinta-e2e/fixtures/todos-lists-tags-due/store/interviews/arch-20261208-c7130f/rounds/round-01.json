@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": { "slug": "arch-20261208-c7130f", "title": "Todos with lists, tags and due dates — architecture", "skill": "plan-architecture" },
+  "intro": "Round 1 of 3: **where things live and who owns what**. You asked for everything inside the React Router app, no separate API server, and for the storage seam and per-feature routes to be settled so parallel phases do not collide. Settled already:\n\n- **Placement:** inside the app, loaders and actions only (spec §1: \"read and written only through React Router loaders and actions\"; your instruction). No new deployable.\n- **External systems:** none. No webhook, job, import or second entry point (spec §4.1).\n- **Interface style:** React Router loaders/actions; the contract is the form fields and the literal accessible names (spec §4.1). The routes own it.\n- **Today the project has** one index route (`app/routes.ts:3`), no storage, a `~/*` alias, co-located `*.test.ts` Vitest files, and a Dockerfile on `node:24-alpine` that runs `npm ci` and `npm run build`.\n\nThe four decisions below set the shape; round 2 covers the data model and flows.",
+  "groups": [
+    {
+      "id": "A",
+      "title": "Boundaries",
+      "decisions": [
+        {
+          "id": "D1",
+          "title": "Which SQLite driver does the server use?",
+          "short": "SQLite driver",
+          "why": "It decides a new dependency (and its licence check), the Docker image build, and what tests can run against.",
+          "context": "Spec open question 1 asks which library and whether its licence is acceptable. Repo facts:\n\n- `Dockerfile` runs on `node:24-alpine`; local Node is v24.13.0. Node 24 ships `node:sqlite` built in (a synchronous API, flagged experimental/release-candidate upstream).\n- `better-sqlite3` is MIT (`npm view better-sqlite3 license`) and is already approved to run install scripts in `package.json` `allowScripts` (it arrives through the maestro dev tooling), but it is a native addon: the production `npm ci --omit=dev` stage on alpine needs a prebuilt musl binary or a compiler toolchain.\n- CLAUDE.md: new dependencies must have licence checked; forbidden list is GPL/AGPL/SSPL only.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "node-sqlite",
+                "label": "Built-in node:sqlite",
+                "description": "Use the `node:sqlite` module that ships with Node 24. No new dependency.",
+                "consequences": "No licence check, `npm ci` and the Dockerfile are untouched, so the hands-off rule holds. The API is still marked experimental upstream, so a Node upgrade could change it; the wrapper module isolates that. Vitest runs it in-process with `:memory:`.",
+                "recommended": true,
+                "tags": [{ "label": "No new dependency", "tone": "ok" }]
+              },
+              {
+                "value": "better-sqlite3",
+                "label": "better-sqlite3",
+                "description": "The widely used native driver, MIT licensed, with a stable API.",
+                "consequences": "Adds a production dependency and a native build step to the image (musl prebuild or toolchain on alpine). The first phase must verify `npm ci --omit=dev` and `npm run build` still work in the Docker stages.",
+                "tags": [{ "label": "Native addon", "tone": "warn" }]
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "D2",
+          "title": "How is the storage seam drawn so parallel phases don't collide?",
+          "short": "Storage seam",
+          "why": "Lists, todos, tags and due dates all touch the same SQLite file; the seam decides which files each phase owns.",
+          "context": "Your instruction: *\"The parallel phases must not collide, so settle the storage seam.\"* The spec ties tags and due dates to todos, and lists to todos (deleting a list deletes its todos atomically, spec §4.2). Routes must only reach the data through loaders and actions, so the seam sits between route modules and the database.\n\nThe project's convention for shared helpers is `app/lib/` with co-located tests (`app/lib/cx.ts`, `app/lib/cx.test.ts`). React Router keeps `*.server.ts` files out of the client bundle.",
+          "explainer": "```mermaid\nflowchart TB\n  subgraph OptA[\"A: one module per aggregate behind a connection module\"]\n    RA1[\"routes/*\"] --> LA[\"lists.server.ts\"]\n    RA1 --> TA[\"todos.server.ts\"]\n    RA1 --> TGA[\"tags.server.ts\"]\n    LA --> DBA[\"connection.server.ts: connection, migrations\"]\n    TA --> DBA\n    TGA --> DBA\n  end\n  subgraph OptB[\"B: one store module for everything\"]\n    RB1[\"routes/*\"] --> SB[\"store.server.ts: all queries\"]\n    SB --> DBB[\"SQLite file\"]\n  end\n  subgraph OptC[\"C: SQL inside loaders and actions\"]\n    RC1[\"routes/*\"] --> DBC[\"SQLite file\"]\n  end\n```",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "per-aggregate",
+                "label": "Module per aggregate, fixed up front",
+                "description": "`app/db/connection.server.ts` (open file, versioned migrations), then `lists.server.ts`, `todos.server.ts`, `tags.server.ts`, each exporting typed functions. A first foundation phase lands the connection, the full schema (lists, todos, tags, todo_tags, due date column) and the function signatures; feature phases then fill in only their own module and routes.",
+                "consequences": "A foundation phase must go first, then lists, todos/due dates and tags can run in parallel with no shared file except the signatures. Cross-aggregate work (delete list removes its todos, tag filter reads todos) goes through functions that the owning module exposes. One schema owner avoids two phases writing migrations.",
+                "recommended": true
+              },
+              {
+                "value": "single-store",
+                "label": "One store module",
+                "description": "A single `app/lib/store.server.ts` holding every query.",
+                "consequences": "Fewer files, but every phase edits the same file, which is exactly the collision you want to avoid. Fine only if phases run in series."
+              },
+              {
+                "value": "sql-in-routes",
+                "label": "SQL inside loaders/actions",
+                "description": "Each route module queries the database directly through a shared connection.",
+                "consequences": "Least code, but the same tables are queried from several routes, logic like tag normalisation is duplicated, and tests need a full route to reach any query.",
+                "tags": [{ "label": "Hardest to test", "tone": "warn" }]
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Routes",
+      "decisions": [
+        {
+          "id": "D3",
+          "title": "How are routes split across the features?",
+          "short": "Route ownership",
+          "why": "Each parallel phase needs routes it alone edits, or two phases will both change `app/routes.ts` and the same component file.",
+          "context": "The prototype has two screens: `first-run` (no lists) and `list` (sidebar + open list), with states for new, rename and delete list, and edit todo. Open list, tag filter and sort live in the page address (spec §4.1, item 6). Spec requires one sidebar shared by every view. Routes are declared in `app/routes.ts` and today there is only `index(\"routes/home.tsx\")`.\n\nA React Router form can post to another route's action with `<Form action=\"…\">` or a fetcher, so the screen and the mutating endpoints do not have to live in one file.",
+          "explainer": "```mermaid\nflowchart TB\n  subgraph OptA[\"A: layout plus nested routes, actions as resource routes\"]\n    L[\"routes/lists.tsx layout: sidebar, loader lists\"] --> I[\"lists._index: first-run or pick\"]\n    L --> D[\"lists.listId: todos, tag filter, sort in search params\"]\n    AL[\"lists.actions: create, rename, delete list\"]\n    AT[\"todos.actions: add, edit, done, delete todo\"]\n  end\n  subgraph OptB[\"B: one route with intents\"]\n    O[\"routes/home.tsx: one loader, one action switching on an intent field\"]\n  end\n```",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "layout-plus-resources",
+                "label": "Layout + list route, actions as resource routes",
+                "description": "`lists.tsx` layout (sidebar, list loader), `lists._index` (first-run), `lists.$listId` (open list, filter and sort from search params). Mutations post to resource routes: `lists.actions` for list create/rename/delete, `todos.actions` for add/edit/done/delete. Index redirects to `/lists`.",
+                "consequences": "Each phase owns its files: the lists phase owns the layout, sidebar and `lists.actions`; the todos phase owns `lists.$listId` and `todos.actions`; tags and sort add their UI as components used by `lists.$listId`. Only the foundation phase edits `app/routes.ts`, declaring every route up front with stubs. Forms need `action=` pointing at the resource route.",
+                "recommended": true
+              },
+              {
+                "value": "nested-actions",
+                "label": "Nested routes, each with its own action",
+                "description": "The layout has the list actions, the `$listId` route has the todo actions, with no separate resource routes.",
+                "consequences": "Fewer files and the default form behaviour, but the todo actions and the todo screen share a file, so the todos, tags and due-date phases would all edit `lists.$listId.tsx`."
+              },
+              {
+                "value": "single-route",
+                "label": "One route with intents",
+                "description": "Keep a single route; one loader and one action that switch on a hidden `intent` field.",
+                "consequences": "Smallest `routes.ts`, but every feature edits one loader and one action, which defeats parallel phases.",
+                "tags": [{ "label": "Collides in parallel", "tone": "warn" }]
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "D4",
+          "title": "Where do shared UI components and the pure rules live?",
+          "short": "Components and rules",
+          "why": "The overdue rule, tag normalisation and name checks are used by both the server and the UI and are the easiest things to test.",
+          "context": "The prototype hand-rolls controls in `prototypes/todos-lists-tags-due/shared.tsx` with Tailwind and states that the project has no component library. Spec rules that are pure functions: overdue (not done and due before the server's today), tag normalisation (comma-split, trim, case-insensitive, first spelling kept), list-name rules (blank, repeated ignoring capitals). `app/lib/cx.ts` shows the existing pattern for small helpers with a co-located test.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "lib-and-components",
+                "label": "Pure rules in app/lib, UI in app/components",
+                "description": "`app/lib/overdue.ts`, `tags.ts`, `names.ts` (pure, with co-located tests, importable by server and client) and `app/components/` with one component per prototype piece (Sidebar, TodoForm, TodoRow, TagFilter, SortToggle).",
+                "consequences": "Rules are testable without a database or React. Components are split by feature so phases do not edit the same file. The overdue rule takes `today` as an argument so the server supplies its date.",
+                "recommended": true
+              },
+              {
+                "value": "colocated",
+                "label": "Keep everything inside the route files",
+                "description": "Helpers and components defined next to the routes that use them.",
+                "consequences": "Fewer files, but rules end up duplicated between the loader and the view and phases share route files."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    }
+  ]
+}

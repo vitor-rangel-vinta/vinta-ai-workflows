@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": "arch-20261208-c7130f",
+  "answers": [
+    {
+      "decision_id": "D5",
+      "status": "answered",
+      "values": [
+        "tags-join"
+      ]
+    },
+    {
+      "decision_id": "D6",
+      "status": "answered",
+      "values": [
+        "iso-text"
+      ]
+    },
+    {
+      "decision_id": "D7",
+      "status": "answered",
+      "values": [
+        "fetcher-revalidate"
+      ]
+    },
+    {
+      "decision_id": "D8",
+      "status": "answered",
+      "values": [
+        "fk-cascade-tx"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:25:03.701Z"
+}
