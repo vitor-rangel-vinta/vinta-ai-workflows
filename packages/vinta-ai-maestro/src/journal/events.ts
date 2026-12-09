@@ -1151,6 +1151,8 @@ interface NodePayloads {
     readonly wave: number
     readonly members: readonly string[]
     readonly conflicts: number
+    /** Fix rounds a red wave gate took on the merged tree (`Integrator.fixBuilt`). Absent when none. */
+    readonly fix_rounds?: number
   }
   /**
    * A phase reached its wave merge and the wave could not be built yet, because

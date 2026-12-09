@@ -85,6 +85,8 @@ export interface GateScript {
    * gate genuinely has not finished, not because a timer was raced.
    */
   readonly until?: { readonly path: string }
+  /** Fail unless this file exists where the gate runs: a gate a fixer can turn green. Rendered last. */
+  readonly requireFile?: string
   /** Exit code. Omitted means the shell's own, which is 0 after an echo. */
   readonly exit?: number
 }
@@ -143,6 +145,9 @@ export function renderGate(script: GateScript, platform: Platform = process.plat
   }
   if (script.background !== undefined) steps.push(...backgroundSteps(script.background, platform))
   if (script.exit !== undefined) steps.push(windows ? `exit /b ${script.exit}` : `exit ${script.exit}`)
+  if (script.requireFile !== undefined) {
+    steps.push(nodeProgram(`process.exit(require('fs').existsSync(${JSON.stringify(script.requireFile)}) ? 0 : 1)`))
+  }
 
   // `&` is `cmd.exe`'s unconditional separator, `;` is `sh`'s. Neither is `&&`:
   // these steps run whatever the one before returned, and a failing `echo`

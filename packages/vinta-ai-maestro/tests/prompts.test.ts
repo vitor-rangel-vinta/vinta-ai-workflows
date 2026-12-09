@@ -1893,6 +1893,25 @@ describe('the conflict-fixer prompt', () => {
     expect(prompt).toContain('no textual conflict')
   })
 
+  it('asks for a fix on top of a built branch whose gate is red, with none of the merge’s rules', () => {
+    const prompt = composeConflictPrompt({
+      into: 'plan/wf/wave-2',
+      incoming: 'plan/wf/wave-2',
+      nodes: ['b', 'c'],
+      paths: [],
+      promptRefs: ['plan.md#phase-b', 'plan.md#phase-c'],
+      redGate: { gateId: 'test', logPath: '/runs/r/nodes/_integration/gates/wave-2-test.1.log', exitCode: 1 },
+      built: true,
+    })
+
+    expect(prompt).toContain('plan/wf/wave-2 merged b c with no conflict, and the merged code fails a gate.')
+    expect(prompt).toContain('Gate test failed on the merged tree with exit code 1.')
+    expect(prompt).toContain('/runs/r/nodes/_integration/gates/wave-2-test.1.log')
+    expect(prompt).toContain('Stay on this branch and edit on top of it')
+    expect(prompt).not.toContain('Resolve the merge conflict')
+    expect(prompt).not.toContain('--ours')
+  })
+
   it('carries identifiers and plan references, and the one rule that matters', () => {
     const prompt = composeConflictPrompt({
       into: 'plan/bookmarks/wave-2',

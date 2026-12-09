@@ -261,9 +261,13 @@ export class WaveGateError extends Error {
     readonly exitCode: number,
     readonly logPath: string,
     readonly staleSchema = false,
+    /** Fix rounds spent on the merged tree before this verdict (`Integrator.fixBuilt`). */
+    readonly rounds = 0,
   ) {
     super(
-      `wave ${wave} merged, but gate "${gateId}" failed on the merged tree (exit ${exitCode}) — ` +
+      `wave ${wave} merged, but gate "${gateId}" failed on the merged tree (exit ${exitCode})` +
+        (rounds > 0 ? ` after ${rounds} fix round${rounds === 1 ? '' : 's'}` : '') +
+        ' — ' +
         (staleSchema ? `${staleSchemaNote(gateId)}. ` : '') +
         `Log: ${logPath} — \`vinta-ai-maestro logs --failures <log>\` prints its first failure`,
     )
@@ -1112,10 +1116,10 @@ export class RunEffectExecutor implements EffectExecutor {
     return built
   }
 
-  /** One wave: merge, the merged-tree gates, push, record. */
+  /** One wave: merge, the merged-tree gates and their fix rounds, push, record. */
   async #buildWave(nodeId: string, wave: number, members: readonly string[]): Promise<void> {
     const result = await this.#options.integrator.mergeWave(wave, members, nodeId)
-    await this.#waveGates(nodeId, wave, members, result.conflicts.length > 0)
+    const fixRounds = await this.#gateWave(nodeId, wave, members, result.conflicts.length > 0)
     // Pushed, because the plan PR is opened from the last one and a PR needs
     // a head the forge has seen. The rest are pushed for the same reason the
     // skills always pushed them: they are what a person resuming or landing
@@ -1125,8 +1129,48 @@ export class RunEffectExecutor implements EffectExecutor {
       runId: this.#options.runId,
       nodeId,
       type: 'wave_built',
-      payload: { wave, members: [...members], conflicts: result.conflicts.length },
+      payload: {
+        wave,
+        members: [...members],
+        conflicts: result.conflicts.length,
+        ...(fixRounds === 0 ? {} : { fix_rounds: fixRounds }),
+      },
     })
+  }
+
+  /**
+   * The wave gates, and a fixer for a red one: up to the integrator's
+   * `maxFixRounds` rounds on the merged tree, the gates run again after each.
+   * Returns the rounds spent. Throws the last `WaveGateError` when the budget
+   * runs out or a round changes nothing, which parks the phase on the wave as
+   * before. A conflicted merge already had its fixer, inside `verify`; this is
+   * the clean merge that had none.
+   */
+  async #gateWave(nodeId: string, wave: number, members: readonly string[], conflicted: boolean): Promise<number> {
+    const integrator = this.#options.integrator
+    for (let rounds = 0; ; rounds += 1) {
+      try {
+        // A fix is new code no phase's gate saw, as a resolution is.
+        await this.#waveGates(nodeId, wave, members, conflicted || rounds > 0)
+        return rounds
+      } catch (error) {
+        if (!(error instanceof WaveGateError)) throw error
+        const red = {
+          gateId: error.gateId,
+          logPath: error.logPath,
+          exitCode: error.exitCode,
+          ...(error.staleSchema ? { staleSchema: true as const } : {}),
+        }
+        const spent = () =>
+          new WaveGateError(wave, error.gateId, error.exitCode, error.logPath, error.staleSchema, rounds)
+        if (rounds >= integrator.maxFixRounds) throw spent()
+        const branch = integrator.waveBranch(wave)
+        if (!(await integrator.fixBuilt({ branch, nodes: members, forNode: nodeId, red, round: rounds + 1 }))) {
+          rounds += 1
+          throw spent()
+        }
+      }
+    }
   }
 
   /**
