@@ -106,6 +106,7 @@ function double(text: string | null = CONFIG): Double {
     const text = current()
     const checked = checkText(text)
     return {
+      project: 'acme',
       file: '.vinta-ai-workflows.yaml',
       text,
       hash: hashText(text),
@@ -306,12 +307,13 @@ afterEach(async () => {
   daemon = null
 })
 
-test('Settings is a section of the app at #/settings', async () => {
+test('Project Settings is a section of the app at #/settings, titled after the project', async () => {
   daemon = await startStubDaemon({ runs: [], snapshots: {} })
   window.location.hash = '#/settings'
   const page = render(<App client={createClient(daemon.origin, daemon.token)} settings={double()} />)
   await waitFor(() => expect(page.container.querySelector('[data-view="settings"]')).not.toBe(null))
-  const link = within(page.container).getByRole('link', { name: 'Settings' })
+  const link = within(page.container).getByRole('link', { name: 'Project Settings' })
   expect(link.getAttribute('href')).toBe('#/settings')
   expect(link.getAttribute('aria-current')).toBe('page')
+  await waitFor(() => expect(within(page.container).getByRole('heading', { name: 'acme Project Settings' })).not.toBe(null))
 })

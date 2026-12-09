@@ -63,6 +63,8 @@ const BACKDROP = '0x0b0d12'
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/
 
 export const ADD_PROJECT = '[data-action="add-project"]'
+/** The collapsed sidebar's one way back to the full one, Add project included. */
+export const EXPAND_SIDEBAR = '[data-action="expand-sidebar"]'
 export const OPEN_PROJECT = '[data-action="open-project"]'
 export const GO_TO_PROJECT = '[data-action="go-to-project"]'
 /** maestro's session page links the running prototype viewer with this. */
@@ -316,13 +318,18 @@ export class Desktop implements WindowScripts {
     )
     log.info('Maestro Desktop started')
     const desktop = new Desktop(server, address)
+    // The sidebar remembers being collapsed in the webview's storage, which
+    // every debug build of the app shares, so a developer's own choice can
+    // start the run on the rail, where there is no Add project. Open it.
     await waitUntil(
       'the app’s window to render',
       async () =>
         (await desktop
           .run<boolean>(
             MAIN,
-            `return document.querySelector(${JSON.stringify(ADD_PROJECT)}) !== null`,
+            `if (document.querySelector(${JSON.stringify(ADD_PROJECT)}) !== null) return true
+             document.querySelector(${JSON.stringify(EXPAND_SIDEBAR)})?.click()
+             return false`,
           )
           .catch(() => false))
           ? true
@@ -818,7 +825,7 @@ export async function attachMaestro(
 
 /**
  * The app's part of the walkthrough: add the project, watch the check say it
- * is not set up, open it, and go to its window, where maestro's page is.
+ * is not set up, and open it, which brings maestro's page up in its window.
  * Returns the project's id in the app and the attached maestro.
  */
 export async function desktopIntro(
@@ -848,11 +855,28 @@ export async function desktopIntro(
   await sleep(4000)
   await surface.caption('Open it: the app starts maestro for this project and keeps it running')
   await surface.click({ css: OPEN_PROJECT })
-  await surface.page.locator(GO_TO_PROJECT).first().waitFor({ state: 'visible', timeout: 180_000 })
-  await sleep(2500)
-  await surface.caption('Go to project: maestro’s page, in the project’s own window')
-  await sleep(2500)
-  await surface.click({ css: GO_TO_PROJECT })
+  // The app brings the project's page to the front once maestro is up. A
+  // build that leaves the person on the details instead offers Go to project.
+  const shown = await waitUntil(
+    'the app to show the project’s page, or offer Go to project',
+    async () => {
+      if ((await desktop.windows()).some((window) => window.label === projectWindow(id)))
+        return 'page' as const
+      return (await surface.page.locator(GO_TO_PROJECT).count()) > 0
+        ? ('button' as const)
+        : undefined
+    },
+    { timeoutMs: 180_000, intervalMs: 500 },
+  )
+  if (shown === 'button') {
+    await sleep(2500)
+    await surface.caption('Go to project: maestro’s page, in the project’s own window')
+    await sleep(2500)
+    await surface.click({ css: GO_TO_PROJECT })
+  } else {
+    await surface.caption('Maestro’s page, beside the project list')
+    await sleep(3000)
+  }
   await surface.caption('')
   return { id, maestro: await connect(desktop, surface, id, project, log) }
 }

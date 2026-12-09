@@ -5,6 +5,8 @@
 //! - `GET /api/runs`: how many runs are live, for the warning before closing a WSL project.
 //! - `GET /api/authoring` and `GET /api/authoring/<id>/prototype`: the prototype servers the
 //!   `ui` runs (SPEC §22.3), so a link to one opens in the app's prototype webview, not the browser.
+//! - `GET /api/pr-review`: where the person's pr-review server serves this project (SPEC §26),
+//!   so a link to a pull request's review canvas opens in the app's review webview.
 
 use std::time::Duration;
 
@@ -99,6 +101,48 @@ fn server_origin(body: &str) -> Option<String> {
     (url.scheme() == "http" && loopback).then(|| url.origin().ascii_serialization())
 }
 
+/// Where the person's pr-review server serves one project's reviews.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReviewServer {
+    origin: String,
+    /// `/r/<owner>/<repo>/`, with its trailing slash.
+    base_path: String,
+}
+
+impl ReviewServer {
+    /// Whether `url` is a page of this project on that server. The server serves every project
+    /// the person opened, and its own project list at `/`, so the origin alone is not enough.
+    pub fn serves(&self, url: &Url) -> bool {
+        url.origin().ascii_serialization() == self.origin && url.path().starts_with(&self.base_path)
+    }
+}
+
+/// The project's place on the person's pr-review server, as its `ui` last found it, or `None`
+/// when no server is known. A maestro older than §26 has no such route, which reads as `None`.
+pub fn review_server(url: &str, token: &str) -> Result<Option<ReviewServer>, String> {
+    let answer = agent().get(&format!("{url}/api/pr-review")).set("Authorization", &format!("Bearer {token}")).call();
+    let body = match answer {
+        Ok(response) => response.into_string().map_err(|error| error.to_string())?,
+        Err(ureq::Error::Status(404, _)) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(review_server_in(&body))
+}
+
+/// The server in a `GET /api/pr-review` answer. Only a loopback `http` origin with a project
+/// path counts: pr-review binds loopback only, and a path of `/` would take in every project.
+fn review_server_in(body: &str) -> Option<ReviewServer> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let server = value.get("server")?;
+    let origin = Url::parse(server.get("origin")?.as_str()?).ok()?;
+    let base_path = server.get("basePath")?.as_str()?;
+    let loopback = matches!(origin.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    let project = base_path.starts_with("/r/") && base_path.ends_with('/') && base_path.len() > "/r/".len() + 1;
+    let plain = !base_path.contains("..") && !base_path.contains('?') && !base_path.contains('#');
+    (origin.scheme() == "http" && loopback && project && plain)
+        .then(|| ReviewServer { origin: origin.origin().ascii_serialization(), base_path: base_path.to_string() })
+}
+
 fn count_live(body: &str) -> Option<usize> {
     let value: serde_json::Value = serde_json::from_str(body).ok()?;
     let runs = value.get("runs")?.as_array()?;
@@ -150,5 +194,30 @@ mod tests {
         assert!(origin("http://192.168.1.4:6007").is_none());
         assert!(origin("https://127.0.0.1:6007").is_none());
         assert!(server_origin(r#"{"server":null}"#).is_none());
+    }
+
+    #[test]
+    fn takes_a_loopback_review_server_and_keeps_to_its_project() {
+        let found = |origin: &str, base: &str| {
+            review_server_in(&format!(r#"{{"installed":true,"install":"x","server":{{"origin":"{origin}","basePath":"{base}"}}}}"#))
+        };
+        let server = found("http://localhost:3010", "/r/acme/shop/").expect("a loopback project path");
+        let serves = |url: &str| server.serves(&Url::parse(url).unwrap());
+        assert!(serves("http://localhost:3010/r/acme/shop/review/42?theme=dark"));
+        assert!(serves("http://localhost:3010/r/acme/shop/"));
+        // The server's project list, another project, a project whose name only starts the same, another port.
+        assert!(!serves("http://localhost:3010/"));
+        assert!(!serves("http://localhost:3010/r/acme/other/review/1"));
+        assert!(!serves("http://localhost:3010/r/acme/shop-admin/review/1"));
+        assert!(!serves("http://localhost:3011/r/acme/shop/review/42"));
+
+        assert!(found("http://192.168.1.4:3010", "/r/acme/shop/").is_none());
+        assert!(found("https://localhost:3010", "/r/acme/shop/").is_none());
+        assert!(found("http://localhost:3010", "/").is_none());
+        assert!(found("http://localhost:3010", "/r/").is_none());
+        assert!(found("http://localhost:3010", "/r/acme/shop").is_none());
+        assert!(found("http://localhost:3010", "/r/acme/../").is_none());
+        assert!(review_server_in(r#"{"installed":true,"install":"x","server":null}"#).is_none());
+        assert!(review_server_in("not json").is_none());
     }
 }

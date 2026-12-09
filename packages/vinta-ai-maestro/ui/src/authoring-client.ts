@@ -12,6 +12,7 @@ import {
   AuthoringDetailSchema,
   AuthoringIndexSchema,
   InstallResultSchema,
+  ReferencesResponseSchema,
   SessionResponseSchema,
   type AuthoringDetail,
   type AuthoringIndex,
@@ -20,6 +21,7 @@ import {
   type HostReviewRequest,
   type InstallRequest,
   type InstallResult,
+  type Reference,
 } from '../../src/authoring/wire.ts'
 import { PrototypeViewSchema, type PrototypeView } from '../../src/authoring/prototype-wire.ts'
 import {
@@ -48,6 +50,8 @@ export class AuthoringRefused extends Error {
 export interface AuthoringClient {
   readonly index: () => Promise<AuthoringIndex>
   readonly create: (request: CreateSessionRequest) => Promise<AuthoringRecord>
+  /** What a new prototype, architecture or plan can take as reference material (§21.1). */
+  readonly references: () => Promise<readonly Reference[]>
   /** §21.6's install step, when the `ui` has the CLI: the dry run, or the confirmed install. */
   readonly install: (request: InstallRequest) => Promise<InstallResult>
   /** **Host an agent here** on a plan's review page (§21.4). */
@@ -80,6 +84,7 @@ export function createAuthoringClient(origin: string, token: string): AuthoringC
   return {
     index: () => call('GET', API, AuthoringIndexSchema),
     create: async (request) => (await call('POST', API, SessionResponseSchema, request)).session,
+    references: async () => (await call('GET', `${API}/references`, ReferencesResponseSchema)).references,
     install: (request) => call('POST', `${API}/setup/install`, InstallResultSchema, request),
     hostReview: async (request) => (await call('POST', `${API}/reviews`, SessionResponseSchema, request)).session,
     detail: (id) => call('GET', session(id), AuthoringDetailSchema),

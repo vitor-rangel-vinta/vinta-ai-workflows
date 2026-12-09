@@ -34,9 +34,9 @@
       "type": "object",
       "properties": {
         "spec": {
+          "description": "Repo-relative path of the spec. Absent only for an architecture started from the person’s words, with no spec.",
           "type": "string",
-          "minLength": 1,
-          "description": "Repo-relative path of the spec."
+          "minLength": 1
         },
         "prototype": {
           "description": "Repo-relative path of the agreed prototype folder, when there is one.",
@@ -44,9 +44,6 @@
           "minLength": 1
         }
       },
-      "required": [
-        "spec"
-      ],
       "additionalProperties": false
     },
     "summary": {

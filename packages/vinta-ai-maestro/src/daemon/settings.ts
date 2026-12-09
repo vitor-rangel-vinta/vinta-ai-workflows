@@ -11,6 +11,7 @@
  * - **Nothing from the file reaches an error body or a log.** A refusal is a
  *   code, and an invalid save's issues are paths and rules.
  */
+import { basename } from 'node:path'
 import type { Context, Hono } from 'hono'
 import {
   BOOTSTRAP_OWNED,
@@ -108,6 +109,7 @@ export function registerSettingsRoutes(app: Hono, options: SettingsRoutesOptions
     const read = readSettings(repoDir)
     if (!read.exists) return null
     return {
+      project: basename(repoDir),
       file: PROJECT_CONFIG_FILE,
       text: read.text,
       hash: read.hash,

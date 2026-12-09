@@ -11,6 +11,48 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Maestro lists a feature's pull requests, and opens each one's review
+  canvas (SPEC §26).** A feature's card on the Features page now shows every
+  pull request maestro opened for it as a stack: the PRs of its shared stages,
+  then each run's plan PR with its phase and integration PRs under it, a PR
+  under the one whose branch it targets. Each row links to the PR and shows
+  whether it is open, a draft, merged or closed, which `gh` answers a moment
+  after the page loads. With
+  [PR Review Canvas](https://github.com/vintasoftware/pr-review-canvas)
+  installed (`npm install -g @vintasoftware/pr-review-canvas`; maestro prints
+  the command and never runs it), **Start review server** adds the project to
+  your `pr-review` server, starting one only if none runs, and every row gets
+  **Review canvas**. A server you already ran is never stopped; one maestro
+  started ends with `ui` and logs to `.vinta-ai-maestro/pr-review.log`. In
+  Maestro Desktop the canvas opens in the app's window, in a **Review** tab
+  beside **Maestro** and **Prototype**, in a webview that holds no token and
+  stays on the project's own path of the review server. New routes:
+  `GET /api/pull-requests`, `GET /api/pr-review` and
+  `POST /api/pr-review/start` (the operator's token only). A page opened from
+  another machine lists the pull requests without canvases, since the review
+  server is loopback-only.
+
+- **Maestro starts a prototype, an architecture or a plan from the Features
+  page.** **New feature** is now a split button: one click still starts a
+  spec, and its menu holds **New Prototype**, **New Architecture Plan** and
+  **New Development Plan**. Every feature card has the same three for its
+  own feature. Each opens a start form: pick the
+  agent, optionally a spec, tick other artifacts in the project (specs,
+  prototypes, architectures and plans, grouped by feature) as references, and
+  type a prompt. From a card, the feature's spec and its other artifacts are
+  already there. The spec's own agreed architecture and prototype are the
+  session's inputs, as they are from **Generate plan**; everything else ticked
+  reaches the agent as reference material for its interview. An action the
+  project cannot start (no skill, prototyping off or not set up) is shown
+  disabled with the reason, in the menu and on the cards. A plan or architecture started with **no spec**
+  makes a new feature folder from the prompt: `plan-feature` and
+  `plan-architecture` gain a *Hosted without a spec* section, and an
+  architecture's `inputs.spec` is now optional in `architecture.v1`. The
+  create request (`POST /api/authoring`) takes `references` (repo-relative
+  paths inside the plans or prototypes directory, 24 at most, refused
+  `reference_missing` otherwise), and `GET /api/authoring/references` lists
+  what can be one.
+
 - **New `before_review` chore timing in `workflow.v1`, and a `check` state in
   `standard-phase`.** A chore with `"when": "before_review"` runs once the
   phase's gates are green and before its review, so the review judges what it
@@ -691,6 +733,13 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and still lists the agent's own edits outside its scope.
 
 ### Changed
+
+- **Maestro's page opens on project setup until the project is set up.** A
+  project with no `create-spec` skill has no Features or Project Settings
+  yet: opening either, or the page itself, goes to the setup page, titled
+  **Project setup**, and the bar offers that alone. Both come back as soon as
+  setup has written the skills. **Settings** is now **Project Settings**, and
+  the page is titled with the project's name.
 
 - **Agent prompts carry the rule, not its history.** The implementer, fixer and
   review prompts shed the explanations behind the rules on committing, waiting,

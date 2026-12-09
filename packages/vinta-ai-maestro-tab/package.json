@@ -1,6 +1,6 @@
 {
   "name": "vinta-ai-maestro-tab",
-  "version": "0.11.0-alpha002",
+  "version": "0.11.0-alpha003",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vintasoftware/vinta-ai-workflows.git",
@@ -39,7 +39,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^7.0.2",
-    "vinta-prototype-lab": "^0.6.2",
+    "vinta-prototype-lab": "^0.6.3",
     "vite": "^8.2.2",
     "vitest": "^5.0.0",
     "zod": "^4.6.7"

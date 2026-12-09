@@ -25,6 +25,7 @@
  * become a second copy of it.
  */
 import { z } from 'zod'
+import { SHARE_STAGES } from '../authoring/share-wire.ts'
 import { AUTHORING_STATUSES } from '../authoring/wire.ts'
 import type { HarnessCapabilities } from '../harness/adapter.ts'
 import type { NodeStatus, OperatorDelivery, RunStatus } from '../journal/events.ts'
@@ -1299,6 +1300,56 @@ export const FeatureDocumentResponseSchema = z.strictObject({
   text: z.string(),
 })
 
+/** §26: what a listed pull request is. `stage` is one §24 opened for a stage's files. */
+export const PULL_REQUEST_KINDS = ['plan', 'integration', 'phase', 'stage'] as const
+
+/** As the forge last answered. `unknown` until it has, and while `gh` is missing. */
+export const PULL_REQUEST_STATES = ['open', 'merged', 'closed', 'unknown'] as const
+
+/**
+ * One pull request maestro opened (§26): a run's, from its `node_pr` and
+ * `run_pr` rows, or a stage's, from its share record (§24.4). Branch names, ids
+ * and a forge URL, never anything the PR says.
+ */
+export const PullRequestSchema = z.strictObject({
+  /** The forge's `https` URL. */
+  url: z.string(),
+  number: z.number().int().nullable(),
+  kind: z.enum(PULL_REQUEST_KINDS),
+  base: z.string(),
+  head: z.string(),
+  /** The run that opened it; null for a stage's. `nodeId` and `name` are null on the plan PR. */
+  run: z
+    .strictObject({
+      runId: z.string(),
+      workflowId: z.string(),
+      nodeId: z.string().nullable(),
+      name: z.string().nullable(),
+    })
+    .nullable(),
+  /** The session whose files it shares; null for a run's. */
+  stage: z.strictObject({ session: z.string(), stage: z.enum(SHARE_STAGES) }).nullable(),
+  state: z.enum(PULL_REQUEST_STATES),
+  draft: z.boolean(),
+})
+
+/** Where the person's `pr-review` serves this checkout: `<origin><basePath>review/<number>`. */
+export const CanvasServerSchema = z.strictObject({ origin: z.string(), basePath: z.string() })
+
+/** PR Review Canvas on this machine (§26). `server` is null until the page's button found or started one. */
+export const CanvasStatusSchema = z.strictObject({
+  installed: z.boolean(),
+  /** The install command, printed when `installed` is false. Maestro never runs it. */
+  install: z.string(),
+  server: CanvasServerSchema.nullable(),
+})
+
+export const PullRequestListResponseSchema = z.strictObject({
+  pullRequests: z.array(PullRequestSchema),
+  /** Null on a process that hosts no canvas bridge: a run's own job. */
+  canvas: CanvasStatusSchema.nullable(),
+})
+
 /**
  * Everything the architecture page draws. The document is null when it does
  * not parse, and the issues then say why, by path: the page still opens, as
@@ -1373,6 +1424,8 @@ export const SettingsChangeRequestSchema = z.union([
 ])
 
 export const SettingsResponseSchema = z.strictObject({
+  /** The project's name: its checkout's folder, as Maestro Desktop and a pairing link name it. */
+  project: z.string(),
   /** The file's name, relative to the checkout. */
   file: z.string(),
   text: z.string(),
@@ -1562,6 +1615,10 @@ export type ArchitectureListResponse = z.infer<typeof ArchitectureListResponseSc
 export type FeatureSummary = z.infer<typeof FeatureSummarySchema>
 export type FeatureListResponse = z.infer<typeof FeatureListResponseSchema>
 export type FeatureDocumentResponse = z.infer<typeof FeatureDocumentResponseSchema>
+export type PullRequest = z.infer<typeof PullRequestSchema>
+export type CanvasServer = z.infer<typeof CanvasServerSchema>
+export type CanvasStatus = z.infer<typeof CanvasStatusSchema>
+export type PullRequestListResponse = z.infer<typeof PullRequestListResponseSchema>
 export type ArchitectureViewResponse = z.infer<typeof ArchitectureViewResponseSchema>
 export type ArchitectureReviewResponse = z.infer<typeof ArchitectureReviewResponseSchema>
 export type PresenceResponse = z.infer<typeof PresenceSchema>

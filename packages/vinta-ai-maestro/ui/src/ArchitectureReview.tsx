@@ -396,7 +396,7 @@ export function ArchitectureReviewView({
           <PageHeaderTitle>{doc?.title ?? architectureId}</PageHeaderTitle>
           <PageHeaderMeta>
             <span>{view.path}</span>
-            {doc !== null && <span>spec {doc.inputs.spec}</span>}
+            {doc !== null && <span>{doc.inputs.spec === undefined ? 'no spec' : `spec ${doc.inputs.spec}`}</span>}
             {doc?.inputs.prototype !== undefined && <span>prototype {doc.inputs.prototype}</span>}
           </PageHeaderMeta>
         </PageHeaderHeading>

@@ -18,10 +18,14 @@
  * Two sections, because everything a feature has hangs off the Features page:
  * starting one, its plan under review and in the editor, its run. The runs,
  * plans and editor lists still have their routes, reached from there; the
- * daemon log is a tab of Settings. Inside Maestro Desktop the bar leaves the
- * brand out: the app's own projects sidebar wears it.
+ * daemon log is a tab of Project Settings. Inside Maestro Desktop the bar
+ * leaves the brand out: the app's own projects sidebar wears it.
+ *
+ * A project that is not set up yet (no `create-spec` skill) has neither: its
+ * features need the skills setup writes, and its settings file is what setup
+ * writes. Both routes go to the setup page instead, and the bar shows it alone.
  */
-import { LayoutListIcon, SettingsIcon } from 'lucide-react'
+import { LayoutListIcon, SettingsIcon, WrenchIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AppBrand,
@@ -41,6 +45,7 @@ import type { Client } from './client.ts'
 import { DiffView } from './DiffView.tsx'
 import { EditorList, EditorView } from './Editor.tsx'
 import { FeatureDocumentView, Features } from './Features.tsx'
+import { NewArtifact, type NewKind } from './NewArtifact.tsx'
 import { pageFeaturesClient, type FeaturesClient } from './features-client.ts'
 import { Logs } from './Logs.tsx'
 import { Segmented } from './Segmented.tsx'
@@ -82,6 +87,8 @@ const AUTHORING_ROUTE = /^#\/authoring(?:\/([^/]+))?$/
 const RUNS_ROUTE = /^#\/runs$/
 // A feature id and a document name are one segment each, so the two cannot run into each other.
 const FEATURES_ROUTE = /^#\/features(?:\/([^/]+)\/([^/]+))?$/
+// New Prototype, New Architecture Plan, New Development Plan: from the page, or from a feature's card.
+const NEW_ROUTE = /^#\/new\/(prototype|architecture|plan)(?:\/([^/]+))?$/
 
 type Route =
   // The Features page (`#/`, `#/features`) and one of a feature's documents.
@@ -120,6 +127,8 @@ type Route =
   | { readonly kind: 'settings' }
   // §21: a hosted spec or plan session, or the page that starts one.
   | { readonly kind: 'authoring'; readonly sessionId: string | null }
+  // §10: the start form for a prototype, architecture or plan session, maybe from a feature's card.
+  | { readonly kind: 'new'; readonly artifact: NewKind; readonly featureId: string | null }
 
 /**
  * The editor talks to workflow endpoints the run client does not carry, so it
@@ -177,6 +186,39 @@ export function App({
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
+  // Asked on every route change, and every few seconds while the answer is
+  // no: setup finishes in a session on another page, and the bar should offer
+  // Features as soon as it has. `null` until it answers.
+  const [setUp, setSetUp] = useState<boolean | null>(null)
+  const gate = gated(route)
+  useEffect(() => {
+    let live = true
+    const check = (): void => {
+      authoringClient.index().then(
+        (index) => {
+          if (live) setSetUp(index.skills['create-spec'])
+        },
+        // The index failing says nothing about setup; the page is shown, and
+        // reports its own failure, rather than locked behind a check that broke.
+        () => {
+          if (live) setSetUp((known) => known ?? true)
+        },
+      )
+    }
+    check()
+    const timer = setUp === false ? setInterval(check, SETUP_RECHECK_MS) : undefined
+    return () => {
+      live = false
+      if (timer !== undefined) clearInterval(timer)
+    }
+  }, [route, setUp, authoringClient])
+  useEffect(() => {
+    if (!gate || setUp !== false) return
+    // Replaced, not pushed: Back must not land on the page it was turned away from.
+    history.replaceState(history.state, '', SETUP_HASH)
+    setRoute(routeOf(SETUP_HASH))
+  }, [gate, setUp])
+
   const section = route?.kind === 'settings' || route?.kind === 'logs' ? 'settings' : 'features'
 
   return (
@@ -192,14 +234,23 @@ export function App({
             </AppBrand>
           )}
           <AppNav className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <AppNavLink href="#/" current={section === 'features'}>
-              <LayoutListIcon />
-              Features
-            </AppNavLink>
-            <AppNavLink href="#/settings" current={section === 'settings'}>
-              <SettingsIcon />
-              Settings
-            </AppNavLink>
+            {setUp === false ? (
+              <AppNavLink href={SETUP_HASH} current={route?.kind === 'authoring'} data-nav="setup">
+                <WrenchIcon />
+                Project setup
+              </AppNavLink>
+            ) : (
+              <>
+                <AppNavLink href="#/" current={section === 'features'}>
+                  <LayoutListIcon />
+                  Features
+                </AppNavLink>
+                <AppNavLink href="#/settings" current={section === 'settings'}>
+                  <SettingsIcon />
+                  Project Settings
+                </AppNavLink>
+              </>
+            )}
           </AppNav>
           {/* One row on a phone too: the inbox and the theme never wrap under each other. */}
           <AppTopbarActions className="shrink-0 flex-nowrap">
@@ -214,6 +265,9 @@ export function App({
   )
 
   function view() {
+    // Nothing until the setup check answers, so a project that is not set up
+    // never shows its Features page on the way to setup.
+    if (gate && setUp !== true) return null
     if (route === null || route.kind === 'features') {
       return route?.document == null ? (
         <Features
@@ -233,11 +287,21 @@ export function App({
       )
     }
     if (route.kind === 'runs') return <Runs client={client} />
+    if (route.kind === 'new') {
+      return (
+        <NewArtifact
+          key={`${route.artifact}/${route.featureId ?? ''}`}
+          authoring={authoringClient}
+          kind={route.artifact}
+          featureId={route.featureId}
+        />
+      )
+    }
     if (route.kind === 'logs' || route.kind === 'settings') {
       return (
         <div className="flex flex-col gap-5">
           <Segmented
-            label="Settings"
+            label="Project Settings"
             size="sm"
             className="w-fit"
             options={[
@@ -329,6 +393,15 @@ export function App({
 }
 
 
+/** The setup page: the New feature page, which offers setup while the project has no `create-spec`. */
+const SETUP_HASH = '#/authoring'
+const SETUP_RECHECK_MS = 10_000
+
+/** The pages a project that is not set up has no use for: Features (the landing page), its start forms and Project Settings. */
+function gated(route: Route | null): boolean {
+  return route === null || route.kind === 'features' || route.kind === 'new' || route.kind === 'settings'
+}
+
 function routeOf(hash: string): Route | null {
   const features = FEATURES_ROUTE.exec(hash)
   if (features !== null) {
@@ -339,6 +412,15 @@ function routeOf(hash: string): Route | null {
         featureId === undefined || name === undefined
           ? null
           : { featureId: decodeURIComponent(featureId), name: decodeURIComponent(name) },
+    }
+  }
+  const fresh = NEW_ROUTE.exec(hash)
+  if (fresh !== null) {
+    const [, artifact, featureId] = fresh
+    return {
+      kind: 'new',
+      artifact: artifact as NewKind,
+      featureId: featureId === undefined ? null : decodeURIComponent(featureId),
     }
   }
   if (RUNS_ROUTE.test(hash)) return { kind: 'runs' }

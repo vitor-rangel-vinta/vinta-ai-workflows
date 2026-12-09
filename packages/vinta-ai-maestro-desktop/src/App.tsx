@@ -2,9 +2,9 @@
  * The app's own webview: the project sidebar, "Waiting on you", a project's
  * details and the settings, in the app's one window.
  *
- * A project's maestro page and its prototype viewer show in this window too,
- * beside the sidebar, but not in this webview: Rust places a webview of their
- * own over the main area (`PageFrame` measures it). That webview holds the
+ * A project's maestro page, its prototype viewer and its review canvases show
+ * in this window too, beside the sidebar, but not in this webview: Rust places
+ * a webview of their own over the main area (`PageFrame` measures it). That webview holds the
  * project's operator token, so it is kept apart from this one, which holds no
  * token and is the only webview with access to the app's commands.
  *
@@ -245,8 +245,17 @@ export function App({ bridge }: { bridge: Bridge }) {
           project={frontProject}
           page={front.page}
           error={error}
-          onPage={(page) => attempt(() => (page === 'project' ? bridge.showProject(frontProject.id) : bridge.showPrototype(frontProject.id)))}
+          onPage={(page) =>
+            attempt(() =>
+              page === 'project'
+                ? bridge.showProject(frontProject.id)
+                : page === 'prototype'
+                  ? bridge.showPrototype(frontProject.id)
+                  : bridge.showReview(frontProject.id),
+            )
+          }
           onClosePrototype={() => attempt(() => bridge.closePrototype(frontProject.id))}
+          onCloseReview={() => attempt(() => bridge.closeReview(frontProject.id))}
           onDetails={() => setView({ at: 'project', id: frontProject.id })}
         />
       ) : (

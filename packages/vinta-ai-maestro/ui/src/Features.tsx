@@ -6,9 +6,18 @@
  * the other lists say about that folder: the spec and the other Markdown in it,
  * its architecture under review (§23.2), its plan under review (§19) and in the
  * editor, the authoring sessions working on it (§21), and its run while one is
- * going. A plan or an architecture written before folders existed, flat in the
+ * going, and the pull requests its stages and runs opened, as the stack they
+ * form (§26). A plan or an architecture written before folders existed, flat in the
  * plans directory, is a feature of its own. A session that has not written its
  * folder yet (a spec interview under way) is listed above them all.
+ *
+ * The page starts work as well as listing it. **New feature** (a spec
+ * interview) is the header's one-click action; its menu holds **New
+ * Prototype**, **New Architecture Plan** and **New Development Plan**, which
+ * open their start form (`NewArtifact.tsx`). Each card offers the last three
+ * for its own feature, whose artifacts the form then takes as references. An
+ * action the project cannot start yet is shown disabled, with what it is
+ * missing.
  *
  * Every link is a fragment, so the token stays where the daemon put it (§10).
  * The lists have no stream, so the page re-reads them on a timer, as the runs
@@ -25,12 +34,16 @@ import {
 } from 'vinta-design-system/layout'
 import { Button } from 'vinta-design-system/ui/button'
 import { Card } from 'vinta-design-system/ui/card'
-import type { AuthoringRecord, AuthoringStatus } from '../../src/authoring/wire.ts'
+import { SplitButton, SplitButtonAction, SplitButtonItem, SplitButtonMenu } from 'vinta-design-system/ui/split-button'
+import type { AuthoringIndex, AuthoringRecord, AuthoringStatus } from '../../src/authoring/wire.ts'
 import type {
   ArchitectureListResponse,
+  CanvasServer,
   FeatureDocumentResponse,
   FeatureListResponse,
   PlanListResponse,
+  PullRequest,
+  PullRequestListResponse,
   RunSummary,
 } from '../../src/daemon/schemas.ts'
 import type { ArchitecturesClient } from './architectures-client.ts'
@@ -40,8 +53,11 @@ import { Chip } from './Chip.tsx'
 import type { Client } from './client.ts'
 import { FeatureRefused, type FeaturesClient } from './features-client.ts'
 import { Prose } from './Markdown.tsx'
+import { NEW, NEW_KINDS, type NewKind, newArtifactHref, unavailable } from './NewArtifact.tsx'
 import { EmptyNote, ErrorNote } from './Panel.tsx'
 import type { PlansClient } from './plans-client.ts'
+import { onLoopback } from './pull-requests.ts'
+import { CanvasBar, PullRequestStack } from './PullRequests.tsx'
 import { runTone } from './status.ts'
 
 const REFRESH_MS = 4000
@@ -67,6 +83,8 @@ export interface FeatureRow {
   readonly sessions: readonly AuthoringRecord[]
   /** The newest run of the feature's workflow that has not ended. */
   readonly run: RunSummary | null
+  /** Every pull request its stages and its runs opened (§26), ended runs included. */
+  readonly pullRequests: readonly PullRequest[]
 }
 
 export interface FeatureLists {
@@ -75,6 +93,8 @@ export interface FeatureLists {
   readonly architectures: readonly Architecture[]
   readonly sessions: readonly AuthoringRecord[]
   readonly runs: readonly RunSummary[]
+  /** Absent when the list could not be read: the rows then show none. */
+  readonly pullRequests?: readonly PullRequest[]
 }
 
 /** The rows, newest folder first, then the flat legacy plans; and the sessions no folder holds yet. */
@@ -91,6 +111,7 @@ export function joinFeatures(lists: FeatureLists): { rows: FeatureRow[]; pending
       architecture: null,
       sessions: [],
       run: null,
+      pullRequests: [],
     }
     rows.set(id, change(row))
   }
@@ -120,6 +141,25 @@ export function joinFeatures(lists: FeatureLists): { rows: FeatureRow[]; pending
   for (const run of [...lists.runs].sort((a, b) => b.startedAt - a.startedAt)) {
     const row = rows.get(run.workflowId) ?? [...rows.values()].find((candidate) => candidate.plan?.id === run.workflowId)
     if (row !== undefined && row.run === null && LIVE_RUN.has(run.status)) upsert(row.id, (current) => ({ ...current, run }))
+  }
+
+  // §26: a run's PRs go with its workflow's feature, a stage's with its session's folder.
+  // A finished session still has its PR, so every session is looked through here.
+  const folderOfSession = new Map<string, string>()
+  for (const session of lists.sessions) {
+    const id = sessionPaths(session)
+      .map((path) => folderOf(path, plansDir))
+      .find((folder) => folder !== null && rows.has(folder))
+    if (id !== undefined && id !== null) folderOfSession.set(session.id, id)
+  }
+  for (const pr of lists.pullRequests ?? []) {
+    const id =
+      pr.run !== null
+        ? (rows.get(pr.run.workflowId) ?? [...rows.values()].find((candidate) => candidate.plan?.id === pr.run?.workflowId))?.id
+        : pr.stage !== null
+          ? folderOfSession.get(pr.stage.session)
+          : undefined
+    if (id !== undefined) upsert(id, (row) => ({ ...row, pullRequests: [...row.pullRequests, pr] }))
   }
 
   // Folder names start with their date, so the reverse of their order is newest first.
@@ -167,6 +207,8 @@ export function Features({
   readonly authoring: AuthoringClient
 }) {
   const [lists, setLists] = useState<FeatureLists | null>(null)
+  const [index, setIndex] = useState<AuthoringIndex | null>(null)
+  const [canvas, setCanvas] = useState<PullRequestListResponse['canvas']>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -174,15 +216,26 @@ export function Features({
     const load = async (): Promise<void> => {
       try {
         // Each list but the folders' is a join partner: one that fails leaves its column empty.
-        const [folders, planList, architectureList, index, runs] = await Promise.all([
+        const [folders, planList, architectureList, index, runs, prs] = await Promise.all([
           features.list(),
           plans.list().catch(() => []),
           architectures.list().catch(() => []),
           authoring.index().catch(() => null),
           client.runs().catch(() => []),
+          features.pullRequests().catch(() => null),
         ])
         if (stopped) return
-        setLists({ features: folders, plans: planList, architectures: architectureList, sessions: index?.sessions ?? [], runs })
+        setLists({
+          features: folders,
+          plans: planList,
+          architectures: architectureList,
+          sessions: index?.sessions ?? [],
+          runs,
+          pullRequests: prs?.pullRequests ?? [],
+        })
+        setIndex(index)
+        // The review server is on the daemon's loopback: a page read from another machine cannot reach it (§26.2).
+        setCanvas(onLoopback() ? (prs?.canvas ?? null) : null)
         setFailed(false)
       } catch {
         if (!stopped) setFailed(true)
@@ -197,6 +250,7 @@ export function Features({
   }, [client, features, plans, architectures, authoring])
 
   const joined = lists === null ? null : joinFeatures(lists)
+  const anyPullRequest = joined !== null && joined.rows.some((row) => row.pullRequests.length > 0)
 
   return (
     <section className="flex flex-col gap-5" data-view="features">
@@ -220,16 +274,43 @@ export function Features({
               All runs
             </a>
           </Button>
-          <Button asChild size="sm">
-            <a href="#/authoring" data-action="new-feature">
-              <PlusIcon />
-              New feature
-            </a>
-          </Button>
+          <SplitButton size="sm" data-features="new">
+            <SplitButtonAction asChild>
+              <a href="#/authoring" data-action="new-feature">
+                <PlusIcon />
+                New feature
+              </a>
+            </SplitButtonAction>
+            <SplitButtonMenu label="Start something else" data-action="new-menu">
+              {NEW_KINDS.map((kind) => {
+                const reason = unavailable(index, kind)
+                return reason === null ? (
+                  <SplitButtonItem key={kind} href={newArtifactHref(kind)} data-action={`new-${kind}`}>
+                    <PlusIcon />
+                    {NEW[kind].title}
+                  </SplitButtonItem>
+                ) : (
+                  <SplitButtonItem
+                    key={kind}
+                    disabled
+                    description={reason}
+                    data-action={`new-${kind}`}
+                    data-unavailable={kind}
+                  >
+                    <PlusIcon />
+                    {NEW[kind].title}
+                  </SplitButtonItem>
+                )
+              })}
+            </SplitButtonMenu>
+          </SplitButton>
         </PageHeaderActions>
       </PageHeader>
 
       {failed && <ErrorNote>The features could not be listed.</ErrorNote>}
+      {canvas !== null && anyPullRequest && (
+        <CanvasBar canvas={canvas} start={() => features.startCanvas()} onStarted={setCanvas} />
+      )}
       {!failed && joined === null && <EmptyNote>Loading features…</EmptyNote>}
 
       {joined !== null && joined.pending.length > 0 && (
@@ -262,7 +343,7 @@ export function Features({
         <ul className="flex flex-col gap-3">
           {joined.rows.map((row) => (
             <li key={row.id}>
-              <FeatureCard row={row} />
+              <FeatureCard row={row} index={index} canvas={canvas?.server ?? null} />
             </li>
           ))}
         </ul>
@@ -271,7 +352,53 @@ export function Features({
   )
 }
 
-function FeatureCard({ row }: { readonly row: FeatureRow }) {
+/**
+ * A start-form link, or the same button disabled with what the project is
+ * missing, so an action is never silently absent.
+ */
+function NewAction({
+  kind,
+  reason,
+  action,
+  featureId,
+  variant = 'outline',
+  children,
+}: {
+  readonly kind: NewKind
+  readonly reason: string | null
+  readonly action: string
+  readonly featureId?: string
+  readonly variant?: 'outline' | 'ghost'
+  readonly children: ReactNode
+}) {
+  if (reason !== null) {
+    return (
+      <Button variant={variant} size="sm" disabled title={reason} data-action={action} data-unavailable={kind}>
+        <PlusIcon />
+        {children}
+      </Button>
+    )
+  }
+  return (
+    <Button asChild variant={variant} size="sm">
+      <a href={newArtifactHref(kind, featureId)} data-action={action}>
+        <PlusIcon />
+        {children}
+      </a>
+    </Button>
+  )
+}
+
+function FeatureCard({
+  row,
+  index,
+  canvas,
+}: {
+  readonly row: FeatureRow
+  readonly index: AuthoringIndex | null
+  /** Where the project's review canvases are served, once known (§26). */
+  readonly canvas: CanvasServer | null
+}) {
   const spec = row.documents.find((document) => document.kind === 'spec')
   const architectureDoc = row.documents.find((document) => document.kind === 'architecture')
   const planDoc = row.documents.find((document) => document.kind === 'plan')
@@ -334,6 +461,20 @@ function FeatureCard({ row }: { readonly row: FeatureRow }) {
           </Step>
         ))}
       </div>
+      <div className="flex flex-wrap items-center gap-1" data-feature-actions>
+        {NEW_KINDS.map((kind) => (
+          <NewAction
+            key={kind}
+            kind={kind}
+            reason={unavailable(index, kind)}
+            action={`feature-new-${kind}`}
+            featureId={row.id}
+            variant="ghost"
+          >
+            {NEW[kind].short}
+          </NewAction>
+        ))}
+      </div>
       {row.sessions.length > 0 && (
         <ul className="flex flex-col gap-1 border-t pt-3">
           {row.sessions.map((session) => (
@@ -352,6 +493,7 @@ function FeatureCard({ row }: { readonly row: FeatureRow }) {
           ))}
         </ul>
       )}
+      <PullRequestStack pullRequests={row.pullRequests} server={canvas} />
     </Card>
   )
 }

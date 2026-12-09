@@ -25,12 +25,14 @@ export interface ProjectView {
   waiting: number
   /** Whether its prototype viewer is open. */
   prototype: boolean
+  /** Whether a pull request's review canvas is open. */
+  review: boolean
 }
 
-/** A page Rust shows over the main area: a project's maestro page or its prototype viewer. */
+/** A page Rust shows over the main area: a project's maestro page, its prototype viewer or a review canvas. */
 export interface FrontPage {
   id: string
-  page: 'project' | 'prototype'
+  page: 'project' | 'prototype' | 'review'
 }
 
 /** The main area's margins from this webview's viewport edges, and that viewport's size, in CSS pixels. */
@@ -117,6 +119,10 @@ export interface Bridge {
   showPrototype(id: string): Promise<void>
   /** Closes the project's prototype viewer. */
   closePrototype(id: string): Promise<void>
+  /** Shows the project's open review canvas over the main area. */
+  showReview(id: string): Promise<void>
+  /** Closes the project's review canvas. */
+  closeReview(id: string): Promise<void>
   /** Hides whichever page is in front, so this webview's own content shows. */
   hidePages(): Promise<void>
   /** The page in front, or null. */
@@ -172,6 +178,8 @@ export async function tauriBridge(): Promise<Bridge> {
     showProject: (id, route) => invoke('show_project', { id, route: route ?? null }),
     showPrototype: (id) => invoke('show_prototype_page', { id }),
     closePrototype: (id) => invoke('close_prototype_page', { id }),
+    showReview: (id) => invoke('show_review_page', { id }),
+    closeReview: (id) => invoke('close_review_page', { id }),
     hidePages: () => invoke('hide_pages'),
     frontPage: () => invoke('front_page'),
     setPageInsets: (insets) => invoke('set_page_insets', { insets }),
@@ -212,9 +220,9 @@ export function fakeBridge(): Bridge {
   let detail: NotificationDetail = 'full'
   let notifications = true
   const projects: ProjectView[] = [
-    { id: 'p0000000000000001', name: 'storefront', path: '/Users/dev/code/storefront', kind: 'local', lastOpened: 1_764_000_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 1, prototype: true },
-    { id: 'p0000000000000002', name: 'billing-api', path: '/Users/dev/code/billing-api', kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false },
-    { id: 'p0000000000000003', name: 'ledger', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\ledger', kind: 'wsl', lastOpened: 1_763_900_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 0, prototype: false },
+    { id: 'p0000000000000001', name: 'storefront', path: '/Users/dev/code/storefront', kind: 'local', lastOpened: 1_764_000_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 1, prototype: true, review: true },
+    { id: 'p0000000000000002', name: 'billing-api', path: '/Users/dev/code/billing-api', kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false, review: false },
+    { id: 'p0000000000000003', name: 'ledger', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\ledger', kind: 'wsl', lastOpened: 1_763_900_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 0, prototype: false, review: false },
   ]
   /** Runs still going, by project: the WSL one has one, so closing it warns. */
   const liveRuns: Record<string, number> = { p0000000000000003: 1 }
@@ -258,7 +266,7 @@ export function fakeBridge(): Bridge {
     addProject: async (path) => {
       if (projects.some((project) => project.path === path)) throw new Error('this project is already in the list')
       const id = `p${(projects.length + 1).toString(16).padStart(16, '0')}`
-      projects.push({ id, name: path.split('/').pop() ?? path, path, kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false })
+      projects.push({ id, name: path.split('/').pop() ?? path, path, kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false, review: false })
       notify()
       return id
     },
@@ -267,7 +275,7 @@ export function fakeBridge(): Bridge {
       if (projects.some((project) => project.path === url)) throw new Error('already in the list')
       const id = `p${(projects.length + 1).toString(16).padStart(16, '0')}`
       const port = url.split(':').pop() ?? ''
-      projects.push({ id, name: name.trim() || `Remote on ${port}`, path: url, kind: 'remote', lastOpened: Date.now(), state: 'ready', message: null, version: null, waiting: 0, prototype: false })
+      projects.push({ id, name: name.trim() || `Remote on ${port}`, path: url, kind: 'remote', lastOpened: Date.now(), state: 'ready', message: null, version: null, waiting: 0, prototype: false, review: false })
       notify()
       for (const onReady of requested) onReady(id)
       return id
@@ -285,7 +293,7 @@ export function fakeBridge(): Bridge {
       const path = `\\\\wsl.localhost\\${distro}${linuxPath.replaceAll('/', '\\')}`
       if (projects.some((project) => project.path === path)) throw new Error('already in the list')
       const id = `p${(projects.length + 1).toString(16).padStart(16, '0')}`
-      projects.push({ id, name: linuxPath.split('/').pop() ?? linuxPath, path, kind: 'wsl', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false })
+      projects.push({ id, name: linuxPath.split('/').pop() ?? linuxPath, path, kind: 'wsl', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false, review: false })
       notify()
       return id
     },
@@ -318,6 +326,7 @@ export function fakeBridge(): Bridge {
       project.state = 'closed'
       project.version = null
       project.prototype = false
+      project.review = false
       if (front?.id === id) front = null
       delete items[id]
       notify()
@@ -335,6 +344,16 @@ export function fakeBridge(): Bridge {
     closePrototype: async (id) => {
       find(id).prototype = false
       if (front?.id === id && front.page === 'prototype') front = { id, page: 'project' }
+      notify()
+    },
+    showReview: async (id) => {
+      if (!find(id).review) throw new Error('no review canvas is open')
+      front = { id, page: 'review' }
+      notify()
+    },
+    closeReview: async (id) => {
+      find(id).review = false
+      if (front?.id === id && front.page === 'review') front = { id, page: 'project' }
       notify()
     },
     hidePages: async () => {

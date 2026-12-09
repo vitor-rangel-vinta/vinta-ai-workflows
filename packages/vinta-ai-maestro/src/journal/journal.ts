@@ -192,6 +192,9 @@ CREATE TABLE IF NOT EXISTS events (
   payload_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_by_run ON events (run_id, id);
+-- §26: the Features page lists every run's pull requests on a timer, and a
+-- scan of the whole log for a few dozen rows would grow with every run.
+CREATE INDEX IF NOT EXISTS events_prs ON events (id) WHERE type = 'node_pr' OR type = 'run_pr';
 
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
@@ -426,6 +429,18 @@ export class Journal {
       )
       .get(runId, nodeId) as EventRow | undefined
     return row === undefined ? undefined : toStoredEvent(row)
+  }
+
+  /**
+   * Every `node_pr` and `run_pr` row of every run, oldest first (§26). The
+   * Features page reads it on a timer, hence the partial index it is served
+   * from; the `WHERE` matches the index's own, which is what lets SQLite use it.
+   */
+  pullRequests(): StoredEvent[] {
+    const rows = this.db
+      .prepare("SELECT * FROM events WHERE type = 'node_pr' OR type = 'run_pr' ORDER BY id")
+      .all() as EventRow[]
+    return rows.map(toStoredEvent)
   }
 
   /**

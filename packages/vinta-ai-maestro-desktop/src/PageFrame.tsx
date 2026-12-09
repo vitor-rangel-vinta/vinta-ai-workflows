@@ -1,7 +1,8 @@
 /**
- * The main area while a project's page or its prototype viewer is in front: a
- * header with the project's name, the two pages and the project's actions, and
- * under it the space Rust fills with the page's own webview.
+ * The main area while a project's page, its prototype viewer or a pull
+ * request's review canvas is in front: a header with the project's name, its
+ * pages and the project's actions, and under it the space Rust fills with the
+ * page's own webview.
  *
  * This webview never draws the page; it measures where the page goes and tells
  * Rust, again whenever its layout changes. Rust keeps those margins and places
@@ -21,6 +22,7 @@ export function PageFrame({
   error,
   onPage,
   onClosePrototype,
+  onCloseReview,
   onDetails,
 }: {
   bridge: Bridge
@@ -29,6 +31,7 @@ export function PageFrame({
   error: string | null
   onPage: (page: FrontPage['page']) => void
   onClosePrototype: () => void
+  onCloseReview: () => void
   onDetails: () => void
 }) {
   const area = useRef<HTMLDivElement>(null)
@@ -77,6 +80,16 @@ export function PageFrame({
                 Prototype
               </PageTab>
               <Button variant="ghost" size="icon-xs" aria-label="Close the prototype" data-action="close-prototype" onClick={onClosePrototype}>
+                <X />
+              </Button>
+            </span>
+          )}
+          {project.review && (
+            <span className="flex items-center">
+              <PageTab current={page === 'review'} onClick={() => onPage('review')}>
+                Review
+              </PageTab>
+              <Button variant="ghost" size="icon-xs" aria-label="Close the review" data-action="close-review" onClick={onCloseReview}>
                 <X />
               </Button>
             </span>
