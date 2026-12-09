@@ -870,26 +870,22 @@ function renderImplementer(materials: Materials): string {
     `You are implementing ${node.id}: ${node.name} of plan ${workflow.id}.`,
     '',
     '## Working location',
-    `Work entirely inside \`${materials.workspace}\`. cd into it before any command:`,
-    'every git, lint, test and build call runs there. Other phases of this plan may',
-    'be running right now in sibling worktrees next to yours — never read or write',
-    'any path outside your own. Anything you need from another phase is either',
-    'already in your base branch or is a dependency the plan failed to declare; say',
-    'so in your report rather than reaching for it.',
-    `Your branch is \`${materials.branch}\`, cut from \`${materials.baseBranch}\` — derived from`,
-    "this phase's dependencies, not from plan order. Commit straight to it.",
+    `Work entirely inside \`${materials.workspace}\`; every command runs there. Sibling`,
+    'phases of this plan run in worktrees beside yours: never read or write a path',
+    'outside your own. If you need something from another phase that your base branch',
+    'does not have, the plan failed to declare a dependency: say so in your report',
+    'rather than reaching for it.',
+    `Your branch is \`${materials.branch}\`, cut from \`${materials.baseBranch}\`. Commit straight to it.`,
     ...commandBlock(materials),
     ...composeDatabaseBlock(materials),
     ...gateBlock(materials),
     ...codegenBlock(materials),
     ...leaseBlock(materials),
     ...planLevel(materials, [
-      'These are the whole plan’s Goals, Non-goals and Guiding Decisions, verbatim,',
-      'and they bound your phase rather than describe it. A non-goal is out of scope',
-      'for the plan and therefore for you — do not build it, and do not treat it as a',
-      'task. A decision here is already settled; implement it rather than re-opening',
-      'it, and say so in your report if it cannot hold. What you were asked to build',
-      'is the phase brief further down, and only that.',
+      'The whole plan’s Goals, Non-goals and Guiding Decisions, verbatim. They bound your',
+      'phase: a non-goal is out of scope for you, and a decision is settled — implement',
+      'it, and say so in your report if it cannot hold. What to build is the phase brief',
+      'below.',
     ]),
     '',
     '## What your phase builds on',
@@ -901,25 +897,18 @@ function renderImplementer(materials: Materials): string {
     ...setAsideWork(materials),
     '',
     '## Working instructions',
-    '1. Read the code paths your changes touch before you write anything.',
-    '2. Implement, matching the patterns already in the repository.',
     hasCommands(materials)
-      ? '3. Inner loop, scoped to what you touched, through the project’s commands\n' +
-        '   above: lint clean, then each new test on its own, then the subtree you\n' +
-        '   touched. Do not go on while any of them is red.'
-      : '3. Inner loop, scoped to what you touched: lint clean, then each new test on\n' +
-        '   its own, then the scoped suite. Do not go on while any of them is red.',
-    // Imperative, and naming the command. It read "Outer gate, only once the
-    // inner loop is green. These run against your lane:" followed by the gate
-    // commands — a description of what would happen to the lane later, which is
-    // exactly how agents took it. They finished the scoped suite in step 3 and
-    // went to step 5 having run no gate at all.
-    '4. Outer gate, once the inner loop is green. Run every one of these yourself',
-    '   and read what it returns — step 3 does not speak for them, and the phase is',
-    '   judged on these:',
+      ? '1. Inner loop, scoped to what you touched, through the project’s commands above:\n' +
+        '   lint, each new test on its own, then the subtree you touched.'
+      : '1. Inner loop, scoped to what you touched: lint, each new test on its own, then\n' +
+        '   the scoped suite.',
+    // Imperative, and naming the command. It once read as a description of what
+    // would happen to the lane later, and agents finished the scoped suite and
+    // went on having run no gate at all.
+    '2. Outer gate, once the inner loop is green. Run each of these yourself and read',
+    '   what it returns; the phase is judged on these, not on step 1:',
     ...gateList(materials),
-    '5. A red outer gate sends you back to step 2, for as long as you have room to',
-    '   work. It is not a reason to leave the work uncommitted — see below.',
+    '3. A red outer gate sends you back to the work, for as long as you have room.',
     ...soloTurn('implements this phase'),
     ...waiting(materials),
     ...commitProtocol(materials),
@@ -928,11 +917,9 @@ function renderImplementer(materials: Materials): string {
     '',
     '## Required output (a single final report)',
     '- Status: SUCCESS or FAILURE, and why — or the NEEDS_INPUT block above, alone.',
-    '- Files created or modified, paths only.',
     ...gateReport(materials),
     '- A 5–15 line summary of what you implemented and the decisions you took.',
-    '- Deviations from the phase body above, and your reasoning.',
-    "- Anything you could not do, with an explanation.",
+    '- Deviations from the brief, and anything you could not do, with your reasoning.',
   ])
 }
 
@@ -1001,13 +988,10 @@ function needsInput(): string[] {
   return [
     '',
     '## When you need a human decision',
-    'Some decisions are not yours: a requirement the brief leaves ambiguous or',
-    'contradicts, a dependency whose license is unclear, a change outside this',
-    'phase, a destructive or irreversible step. Do not guess, and do not end with a',
-    'question in prose — nobody reads it. Do not call a question tool either',
-    '(AskUserQuestion and the like): nobody is attached to this session to answer it.',
-    'Commit what is finished and verified, then end your turn with this block and',
-    'nothing after it:',
+    'Do not guess on what the brief leaves ambiguous or contradicts, a change outside',
+    'this phase, or a destructive step, and do not ask in prose or with a question',
+    'tool: nobody is attached to this session. Commit what is finished and verified,',
+    'then end your turn with this block and nothing after it:',
     '',
     '```yaml',
     'status: NEEDS_INPUT',
@@ -1023,8 +1007,7 @@ function needsInput(): string[] {
     '      - label: <1 to 5 words>',
     '        description: <what happens if the operator picks it>',
     '```',
-    'Do not add an "Other" option: the operator can always type their own answer.',
-    'This session resumes with the answers, and you continue from where you stopped.',
+    'No "Other" option: the operator can type their own answer.',
   ]
 }
 
@@ -1032,12 +1015,9 @@ function foreground(): string[] {
   return [
     '',
     '## Run everything in the foreground',
-    'Do not start background tasks — no `run_in_background`, no `&`, no detached',
-    'processes you intend to come back to. This session is headless: it ends when',
-    'your turn ends, nothing will notify you, and anything still running is killed',
-    'with it. A turn that finishes by waiting for a background result finishes',
-    'having done nothing, and the phase is then judged on an empty branch.',
-    'Long commands are fine — run them and wait for them to return.',
+    'Do not start background tasks (`run_in_background`, `&`): this session ends with',
+    'your turn, anything backgrounded is killed and nothing wakes you. Run long',
+    'commands in the foreground and wait for them to return.',
   ]
 }
 
@@ -1071,26 +1051,14 @@ function waiting(materials: Continuation, review = false): string[] {
             ? 'The reviewer’s later passes run while you wait.'
             : 'The reviewer’s later passes and the background gates run while you wait.',
         ]
-      : [
-          'A long command — a test suite, a gate — may run in the background while you',
-          `carry on with something else: ${background.command}.`,
-        ]),
-    'To wait for anything you started, end your turn: this session stays open while',
-    'any of it is still running, and you are woken in it as each piece finishes. Do',
-    'not sleep, poll or start a monitor to wait.',
+      : [`A long command may run in the background while you carry on: ${background.command}.`]),
+    'To wait for anything you started, end your turn: you are woken in this session as',
+    'each piece finishes. Do not sleep, poll or start a monitor.',
     ...(background.command === null
-      ? [
-          'Run shell commands in the foreground: this harness has no background shell,',
-          'and nothing would wake you for a command you sent there with `&`.',
-        ]
-      : [
-          'Start nothing that does not finish on its own — a dev server, a watcher. The',
-          'session stays open for it, and your work is not handed on until it ends; stop',
-          'anything like that before your final report.',
-        ]),
-    'A message that ends your turn to wait is not your report. Keep it to one line',
-    'saying what you are waiting on.' +
-      (review ? ' Never put a VERDICT line in it.' : ''),
+      ? ['Run shell commands in the foreground: this harness has no background shell.']
+      : ['Start nothing that does not end on its own (a dev server, a watcher).']),
+    'A message that ends your turn to wait is not your report: one line saying what you',
+    'are waiting on.' + (review ? ' Never put a VERDICT line in it.' : ''),
     review
       ? 'Write the report, and its VERDICT line, only once the reviewer has given its'
       : 'Write the report only once nothing you started is still running.',
@@ -1130,22 +1098,11 @@ function soloTurn(what: string): string[] {
   return [
     '',
     '## Do this work in this session, yourself',
-    `You are the agent that ${what} — not an orchestrator for one. Do not spawn,`,
-    'dispatch or delegate to a sub-agent (claude-code’s Task/Agent tool, or whatever',
-    'your harness calls the same thing) for any part of it: not the work, not a',
-    'search of the codebase, not a second opinion on your own output. Read, run and',
-    'write yourself.',
-    'This session is reused across phases and rounds, and a later turn will open by',
-    'telling you that what you learned about this repository still holds. It holds',
-    'only because this session is what learned it. A sub-agent’s reading of the code',
-    'ends when the sub-agent does, so a delegated turn leaves you holding its summary',
-    'and nothing else, and every turn after it pays for a cold start.',
-    'A project skill that tells you to spawn an implementer, reviewer or fixer —',
-    '`implement-plan`, `implement-phase`, `review-phase`, `amend-plan`, anything',
-    'shaped like them — is written for the orchestrator that dispatches phases. That',
-    'orchestrator is already running: it is what spawned you, and its job is not this',
-    'turn’s. Take what such a skill says about this repository’s conventions, gates',
-    'and commit rules; never follow its spawn steps.',
+    `You are the agent that ${what}. Do not spawn, dispatch or delegate to a sub-agent`,
+    'for any part of it, a search included. A project skill that spawns an implementer,',
+    'reviewer or fixer (`implement-plan`, `implement-phase`, `review-phase`,',
+    '`amend-plan`) is for the orchestrator that is already running: take its',
+    'conventions, never its spawn steps.',
   ]
 }
 
@@ -1153,26 +1110,13 @@ function commitProtocol(materials: Continuation): string[] {
   return [
     '',
     '## Committing is part of the work, not after it',
-    `Your phase is reviewed and merged **from the commits on \`${materials.branch}\`**. The`,
-    `review reads \`git diff ${materials.baseBranch}...${materials.branch}\` and nothing else:`,
-    'a file you wrote and did not commit does not exist as far as the rest of this',
-    'run is concerned, and the lane it sits in is reset before the next phase.',
-    '',
-    'So the turn is not complete until `git status --porcelain` is empty of your',
-    'work. Stage **by explicit path** — never `git add -A` or `git add .`, because',
-    'this worktree holds local files that are not yours to commit — then commit to',
-    `\`${materials.branch}\`. The repository's own git hooks run when you do; if one`,
-    'rewrites your files, stage the result and commit again rather than bypassing',
-    'it.',
-    '',
-    '**Commit whether or not you succeeded.** A gate you could not turn green, a',
-    'test you could not make pass, a phase you got half way through: none of them',
-    'is a reason to end the turn with the work only on disk. Commit it and report',
-    'FAILURE, saying what is still red. A commit is not a claim that the phase is',
-    'finished — it is what makes the work exist for the gates, for the review, and',
-    'for the next turn on this branch. The alternative is not "a clean branch": it',
-    'is a phase that is gated and reviewed as though you had written nothing, and',
-    'then deleted with the lane.',
+    `The review reads \`git diff ${materials.baseBranch}...${materials.branch}\` and nothing else, and the lane`,
+    'is reset before the next phase: work that is not committed does not exist.',
+    'Before the turn ends, `git status --porcelain` must be empty of your work. Stage',
+    '**by explicit path** — never `git add -A` or `git add .`, this worktree holds local',
+    `files that are not yours — and commit to \`${materials.branch}\`.`,
+    '**Commit whether or not you succeeded.** A gate you could not turn green is',
+    'reported as FAILURE, saying what is still red — never left uncommitted.',
   ]
 }
 
@@ -1217,9 +1161,7 @@ function buildsOn(materials: Materials): string[] {
     lines.push('')
   }
   lines.push(
-    'Phases running beside yours are deliberately not listed: their work is not in',
-    'your base branch, and coding against it would target files your worktree does',
-    'not contain.',
+    'Phases running beside yours are not listed: their work is not in your base branch.',
   )
   return lines
 }
@@ -1268,10 +1210,8 @@ function commandBlock(materials: Continuation): string[] {
   return [
     '',
     '## The project’s commands',
-    'Use these exactly as written, from your own worktree. Do not substitute the',
-    'underlying tool and do not invent an equivalent: in this project a command may',
-    'only work inside a container, with a specific environment, or against this',
-    'lane’s own database, and the bare tool call that looks equivalent is not.',
+    'Use these exactly as written, not the underlying tool: a command here may need a',
+    'container, a specific environment or this lane’s own database.',
     ...lines,
   ]
 }
@@ -1325,38 +1265,16 @@ function leaseBlock(materials: Continuation): string[] {
     '## Resource leases for heavy commands',
     'This run coordinates scarce machine capacity through these resources:',
     ...resources.map((id) => `- \`${id}\``),
-    'Before a heavy inner-loop command, take the matching resource through the',
-    'daemon. It waits — for as long as it takes — until capacity is free, then runs',
-    'your command and releases the lease on exit:',
+    'Run a heavy inner-loop command through the daemon, which waits for capacity:',
     `    vinta-ai-maestro with ${resources[0]} -- <command>`,
-    'Do not run that command bare: a bare command is invisible to the pool and may',
-    'stampede the same CPU, memory, or shared server as sibling lanes.',
-    '',
-    '**Never put `vinta-ai-maestro gate` inside `with`.** A gate takes its own',
-    'leases, so `with <resource> -- vinta-ai-maestro gate <id>` holds the resource',
-    'the gate then queues for, and neither ever finishes. Run `vinta-ai-maestro',
-    'gate <id>` on its own.',
-    '',
-    '**Waiting is the expected outcome, not a failure.** If it prints that it is',
-    'waiting for a resource, it names who holds it and yours is queued — let it',
-    'wait. Do not interrupt it, do not add a timeout, and do not retry it in some',
-    'other form. If it says your own phase holds the resource, that is a command',
-    'of yours still running (often one you backgrounded): wait for it, or stop it.',
-    '',
-    '**One test run at a time in this lane**, parallel tool calls included: every run',
-    'in it shares the lane’s test databases, and two at once block each other. Before',
-    'starting one, check `docker ps` for a `<compose project>-*-run-*` container an',
-    'earlier run left behind. A single test file that runs for more than about two',
-    'minutes is waiting on a lock or hung, not slow: find what holds it rather than',
-    'running it again.',
-    '',
-    'If it says the run is pausing, end your turn now and report where you got to.',
-    'The run resumes your phase later and the command can be run again then.',
-    '',
-    'And if it genuinely fails, that is the answer to the command, not permission',
-    'to run it yourself: say so in your report. Running the command unleased is',
-    'worse than not running it, because it takes the capacity anyway and the pool',
-    'cannot see that it did.',
+    'Do not run that command bare, and never put `vinta-ai-maestro gate` inside `with`',
+    '(a gate takes its own leases). Let it wait; do not interrupt or retry it. If it',
+    'says the run is pausing, end your turn and report where you got to.',
+    'One test run at a time in this lane, parallel tool calls included: runs share its',
+    'test databases. Before starting one, check `docker ps` for a',
+    '`<compose project>-*-run-*` container an earlier run left behind. A test file that',
+    'runs for more than about two minutes is waiting on a lock or hung: find what holds',
+    'it rather than running it again.',
   ]
 }
 
@@ -1401,10 +1319,8 @@ function prContext(materials: Continuation): string[] {
   return [
     '',
     '## Write the pull request description',
-    `Before your final report, write \`${path}\`
-(create the directories). **Do not commit it** — it describes the change rather
-than being part of it.`,
-    'Two sections, exactly these headings:',
+    `Before your final report, write \`${path}\``,
+    '(create the directories). **Do not commit it.** Two sections, exactly these headings:',
     '',
     '```markdown',
     '# Title',
@@ -1413,15 +1329,11 @@ than being part of it.`,
     '',
     '# Description',
     '',
-    '<what this phase changed and why, in Simple English. Lead with the change a',
-    'reviewer is about to read. Name the decisions you took and anything you',
-    'deliberately left out. Say what you could not do. No preamble, no restating',
-    'the phase brief — it is linked from the PR already.>',
+    '<what this phase changed and why, in Simple English: the decisions you took, what',
+    'you left out, what you could not do. No preamble, no restating the phase brief.>',
     '```',
-    '',
-    'This is what a human reads on the pull request, so write it for them rather',
-    'than for the orchestrator. If you leave the placeholders in, it is discarded',
-    'and the PR falls back to a summary built from gate results.',
+    'A human reads this on the pull request. If you leave the placeholders in, it is',
+    'discarded and the PR falls back to a summary built from gate results.',
   ]
 }
 
@@ -1503,12 +1415,10 @@ function codegenBlock(materials: Continuation): string[] {
         ]),
     ...(generated.length === 0 ? ['To run the plan’s codegen steps:'] : []),
     '    vinta-ai-maestro codegen',
-    'It runs every step in order in your lane, through the orchestrator, and leaves',
-    'what they write in your working tree for you to commit with your work. Run',
-    'one step and the ones it depends on with `vinta-ai-maestro codegen <step>`.',
-    'The orchestrator runs them again after your turn, before the gates, and',
-    'commits whatever they change — a hand edit to a generated file is overwritten',
-    'there, and a merge conflict in one is settled by regenerating it.',
+    'It runs every step in your lane and leaves what they write in your working tree',
+    'for you to commit; `vinta-ai-maestro codegen <step>` runs one step and what it',
+    'depends on. The orchestrator runs them again before the gates, so a hand edit is',
+    'overwritten and a merge conflict in a generated file is settled by regenerating it.',
     ...(formatters.length === 0
       ? []
       : [`Formatting (${formatters.join(', ')}) is applied the same way, to the files this phase changed.`]),
@@ -1522,38 +1432,13 @@ function gateBlock(materials: Continuation): string[] {
   return [
     '',
     '## The outer gate — ask the orchestrator to run it',
-    'This plan declares its gates, and the orchestrator runs them for you. Ask for',
-    'one by id, from your own worktree:',
+    'Run a gate by id, from your own worktree:',
     `    vinta-ai-maestro gate ${first}`,
-    'It runs the plan’s own command for that gate, in your lane, and exits with the',
-    'gate’s exit code — `0` is green. It prints the path to the gate’s output; read',
-    'that file when a gate is red, rather than inferring what broke from the code.',
-    'It takes the leases the gate needs itself, so never wrap it in',
-    '`vinta-ai-maestro with`: inside one it waits for a resource your own command',
-    'holds, and never runs.',
-    '',
-    '**Run gates this way rather than running their commands yourself.** Three',
-    'things are true of a gate the orchestrator ran and none of them survive a',
-    'command you typed: the result is cached against your lane’s contents, so a',
-    'gate you have already run on an unchanged tree returns instantly the next time',
-    'anyone asks; the machine capacity it needs is queued for rather than taken out',
-    'from under the other lanes; and what runs is the command this plan declares —',
-    'the same one the orchestrator will run to judge this phase. Something you ran',
-    'that resembles the gate is not the gate, and reporting it as one is how a',
-    'phase passes review and fails its gate afterwards. Where the harness allows',
-    'it, a gate’s own command typed by hand is refused before it runs, with the',
-    '`vinta-ai-maestro gate` line to use instead — follow it rather than working',
-    'around it.',
-    '',
-    'The gate may run narrowed to the files this phase changed; the full suite',
-    'runs once the phases are merged. Running a single test file of your own in',
-    'the inner loop is fine — it is the gate’s whole command that goes through',
-    'the orchestrator.',
-    '',
-    'Waiting is the expected outcome, not a failure: it queues for capacity and then',
-    'runs a suite. Let it finish — do not interrupt it, add a timeout, or retry it',
-    'in some other form. And if it refuses outright, that is the answer to the gate',
-    'rather than permission to run the command by hand: say so in your report.',
+    'It prints the path to the gate’s output: read it when the gate is red. Never type a',
+    'gate’s own command by hand — only the orchestrator’s run is cached, queued for',
+    'capacity and the one that judges this phase — and never wrap it in',
+    '`vinta-ai-maestro with`. Let it wait for capacity; do not interrupt or retry it. If',
+    'it refuses outright, say so in your report rather than running the command by hand.',
   ]
 }
 
@@ -1567,12 +1452,10 @@ function fixerProtocol(): string[] {
   return [
     '',
     '## How to fix',
-    'Read the gate’s output before the code: it says what broke. Find the cause and',
-    'fix that, in the code this phase changed where you can. Do not weaken, skip or',
-    'delete a test, loosen a lint rule, or narrow a check to make it pass — a gate',
-    'that goes green that way has stopped checking the thing it was there for. If',
-    'the failure is in code this phase did not touch, or the gate itself is broken,',
-    'say so in your report rather than working around it. Change nothing unrelated.',
+    'Fix the cause, in the code this phase changed where you can. Do not weaken, skip or',
+    'delete a test, loosen a lint rule, or narrow a check to make it pass. If the',
+    'failure is in code this phase did not touch, or the gate itself is broken, say so',
+    'in your report rather than working around it.',
   ]
 }
 
@@ -1635,10 +1518,9 @@ function renderFixer(materials: Materials): string {
  */
 function gateStopCondition(): string[] {
   return [
-    'Keep at it while you have a red gate you know how to fix and room to fix it.',
-    'A gate you cannot turn green is not a reason to keep going until the turn ends:',
-    'commit what you have and report FAILURE naming the gate and what it said. Green',
-    'is what you are aiming at, not the condition for finishing.',
+    'Keep at it while you have a red gate you know how to fix and room to fix it. If you',
+    'cannot turn one green, commit what you have and report FAILURE naming the gate and',
+    'what it said.',
   ]
 }
 
@@ -1806,37 +1688,44 @@ function reviewRules(materials: Continuation, chore: ChoreMaterials, cold: boole
   return [
     '',
     '## What this turn is',
-    'This turn is the phase’s code review, and nothing merges until it approves. The',
-    'phase’s gates are already green: the review is of code that builds and passes.',
+    'This turn is the phase’s code review; nothing merges until it approves. The gates',
+    'are already green.',
     '',
-    'Run it as a review loop, with yourself as the fixer. Spawn one reviewer, hand',
-    'it the scope and the stated requirement, and wait for its verdict. Treat',
-    'each finding as a lead, not an order: check it against the code, the tests and',
-    'the callers, fix the ones that hold up, and reject the ones that do not with',
-    'concrete counter-evidence. Then send the same reviewer what changed, the',
-    'findings you rejected and why, and the decisions made so far, and ask it',
-    'to review the whole diff again. The loop ends when the reviewer explicitly',
-    'approves. Passing gates are not approval.',
+    'Run it as a review loop, with yourself as the fixer. Spawn one reviewer and wait',
+    'for its verdict. Treat each finding as a lead, not an order: check it against the',
+    'code, the tests and the callers, fix the ones that hold up, and reject the rest',
+    'with concrete counter-evidence. Then send the same reviewer the round, as "What',
+    'the reviewer is handed" says, and ask it to review the whole diff again. The loop',
+    'ends when the reviewer explicitly approves.',
+    'Passing gates are not approval.',
     ...(chore.skill === null
       ? []
       : [
           '',
-          `Use the \`${chore.skill}\` skill for this: it is the loop’s full procedure and`,
-          'names the standard the reviewer applies — a project `REVIEW.md` where there is',
-          'one. Where the skill and this prompt disagree, this prompt wins. If your',
-          'harness has no such skill, run the loop as this prompt describes it.',
+          `Use the \`${chore.skill}\` skill for this: it holds the loop’s procedure and the`,
+          'standard the reviewer applies (a project `REVIEW.md` where there is one). Where',
+          'it and this prompt disagree, this prompt wins; without the skill, run the loop',
+          'as this prompt describes it.',
         ]),
     '',
-    '## The scope',
-    `This phase’s own diff, \`git diff ${materials.baseBranch}...${materials.branch}\`, against the`,
-    `baseline \`${materials.baseBranch}\`. Nothing outside it is in scope for the reviewer or`,
-    'for your fixes.',
+    '## What the reviewer is handed',
+    'Its first pass is an independent reading of the code, so it gets what you were',
+    'given and the code, and nothing of your own:',
+    `- the scope: this phase’s own diff, \`git diff ${materials.baseBranch}...${materials.branch}\`,`,
+    `  against the baseline \`${materials.baseBranch}\`. Nothing outside it is in scope for the`,
+    '  reviewer or for your fixes;',
     cold
-      ? 'The stated requirement is the phase brief printed below. Hand it to the reviewer'
-      : 'The stated requirement is the phase brief already in this session. Hand it to',
+      ? '- the stated requirement: the phase brief printed below, verbatim, with the'
+      : '- the stated requirement: the phase brief already in this session, verbatim, with',
     cold
-      ? 'verbatim, with the plan-level decisions when they are printed here.'
-      : 'the reviewer verbatim, with the plan-level decisions when you were given them.',
+      ? '  plan-level sections and the decisions made so far when they are printed here.'
+      : '  the plan-level sections and the decisions made so far when you were given them.',
+    'Add nothing: no account of what you built or how, no reasons for a choice, no',
+    'files to read first, no "this is intentional", no weak spots you already know.',
+    'What the reviewer finds, it finds from the code and the requirement.',
+    'Once the first pass has come back, you may send more with each later one: the',
+    'commit the round of fixes made; for each finding you rejected, why, with your',
+    'counter-evidence; and the decisions made since.',
     '',
     '## The reviewer',
     'Exactly one reviewer sub-agent for this whole turn.',
@@ -1855,9 +1744,9 @@ function reviewRules(materials: Continuation, chore: ChoreMaterials, cold: boole
         ]),
     '`git status --porcelain` and `git rev-parse HEAD` before and after each pass,',
     'and if it changed anything, say so in your report and do not build on it.',
-    'This turn resumes after any question you stop to ask, and the reviewer may not',
-    'be reachable then. If it is not, spawn a fresh one and give it the findings you',
-    'rejected, with your counter-evidence, and the operator’s decisions.',
+    'If the reviewer is not reachable after a question you stopped to ask, spawn a fresh',
+    'one and give it the findings you rejected, with your counter-evidence, and the',
+    'operator’s decisions.',
     '',
     '## The budget',
     ...(budget === undefined
@@ -1874,19 +1763,17 @@ function reviewRules(materials: Continuation, chore: ChoreMaterials, cold: boole
             : 'not approved after that, stop: do not ask whether to keep going. Report what',
           budget === 0 ? 'the operator.' : 'is left, and the orchestrator asks the operator.',
         ]),
-    'If an earlier turn in this session already ran this review and stopped without',
-    'approval, the operator chose to continue: pick the loop up where it stopped,',
-    'with a fresh budget.',
+    'If an earlier turn already ran this review and stopped without approval, the',
+    'operator chose to continue: pick the loop up where it stopped, with a fresh budget.',
     '',
     '## What goes to a person instead of into the code',
     'Do not fix a finding that depends on a decision that is not yours: handling for a',
-    'scenario no current caller, type or data reaches; a defensive check on data',
-    'already validated upstream; a requirement that the docs, tests and code disagree',
-    'about; a delete, a migration, or anything that touches production. Fix every',
-    'other finding first and commit, then put those to the operator in one batch with',
-    'the block under "When you need a human decision", each with the evidence, the',
-    'reviewer’s recommendation and yours. For the first two, your recommendation is',
-    'normally to reject the finding.',
+    'scenario no current caller, type or data reaches; a defensive check on data already',
+    'validated upstream; a requirement the docs, tests and code disagree about; a',
+    'delete, a migration, or anything that touches production. Fix every other finding',
+    'first and commit, then put these to the operator in one batch with the block under',
+    '"When you need a human decision", each with the evidence, the reviewer’s',
+    'recommendation and yours (for the first two, normally to reject the finding).',
     ...settledFindings(materials),
     '',
     ...(materials.background !== null
@@ -1966,10 +1853,8 @@ function verdictProtocol(): string[] {
     '- Each finding: fixed (and how), rejected (and the counter-evidence), or decided',
     '  by the operator.',
     '- Each finding you rejected, again, on a line of its own that starts with the',
-    '  marker, in this form:',
+    '  marker, in this form (the orchestrator keeps these as decisions of this phase):',
     `    ${REJECTED_MARKER} <the finding, in one sentence> — <the counter-evidence: file:line, a test, or the decision it re-opened>`,
-    '  The orchestrator keeps these as decisions of this phase and hands them to every',
-    '  later turn and reviewer, so a finding rejected once is not raised again.',
     '- The gates you ran and what they returned.',
     '- The reviewer’s final verdict, in one line of its own words.',
     '',
@@ -1977,11 +1862,10 @@ function verdictProtocol(): string[] {
     `    ${VERDICT_MARKER} pass`,
     'or',
     `    ${VERDICT_MARKER} fail`,
-    `\`${VERDICT_MARKER} pass\` means the reviewer explicitly approved the phase. Anything else`,
-    `is \`${VERDICT_MARKER} fail\`. The orchestrator reads that line, and a turn that ends`,
-    'without it counts as a failed review, so it must be the last thing you write —',
-    'unless you are stopping for a decision, when the NEEDS_INPUT block above ends',
-    'the turn alone, with no verdict after it.',
+    `\`${VERDICT_MARKER} pass\` means the reviewer explicitly approved the phase; anything else is`,
+    `\`${VERDICT_MARKER} fail\`, and a turn without the line counts as a failed review. It is the`,
+    'last thing you write — unless you are stopping for a decision, when the',
+    'NEEDS_INPUT block above ends the turn alone, with no verdict after it.',
   ]
 }
 
@@ -1997,14 +1881,10 @@ function reviewerOnly(): string[] {
   return [
     '',
     '## Do the rest of this work in this session, yourself',
-    'The reviewer is the only sub-agent this turn may use. The verification, the',
-    'fixes and the commits are yours: do not delegate any of them, or a search of',
-    'the codebase. This session is reused across phases, and what you learn here is',
-    'only kept if this session is what learned it. A project skill that tells you to',
-    'spawn an implementer or a fixer — `implement-plan`, `implement-phase`,',
-    '`review-phase`, `amend-plan` — is written for the orchestrator that dispatches',
-    'phases, which is already running. Take what it says about this repository’s',
-    'conventions; never follow its spawn steps.',
+    'The reviewer is the only sub-agent this turn may use: the verification, the fixes',
+    'and the commits are yours. A project skill that spawns an implementer or a fixer',
+    '(`implement-plan`, `implement-phase`, `review-phase`, `amend-plan`) is for the',
+    'orchestrator that is already running: take its conventions, never its spawn steps.',
   ]
 }
 
@@ -2057,10 +1937,9 @@ function renderChore(materials: Materials, chore: ChoreMaterials): string {
     ...(review
       ? [
           ...planLevel(materials, [
-            'These are the whole plan’s Goals, Non-goals and Guiding Decisions, verbatim.',
-            'Hand them to the reviewer with the phase brief: a change serving a non-goal',
-            'is scope creep, and one that contradicts a guiding decision is a finding. The',
-            'phase implements one part of the plan, and the brief is all it was asked for.',
+            'The whole plan’s Goals, Non-goals and Guiding Decisions, verbatim. A change',
+            'serving a non-goal is scope creep and one contradicting a decision is a finding;',
+            'the phase implements one part of the plan, and the brief is all it was asked for.',
           ]),
           '',
           '## The stated requirement',
@@ -2172,12 +2051,10 @@ function renderImplementerContinuation(materials: Continuation): string {
     `You are in \`${materials.workspace}\`, on branch \`${materials.branch}\`.`,
     '',
     '## Before you carry on',
-    'Run `git status` and `git diff` first. This session was interrupted, and an',
-    'operator may have edited or committed in this worktree while it was paused, so',
-    'what is on disk is the truth about your progress and your memory of it is not.',
+    'Run `git status` and `git diff` first: an operator may have changed this worktree',
+    'while the session was paused, so what is on disk is the truth about your progress.',
     'If the work is already finished and committed, say so in your report instead of',
-    'redoing it — re-implementing what is already committed is the one failure this',
-    'message exists to prevent.',
+    'redoing it.',
     ...settled(materials),
     ...setAsideWork(materials),
     '',
@@ -2338,9 +2215,8 @@ function settledFindings(materials: Continuation): string[] {
           'a finding you rejected — on every later pass and whenever you spawn a fresh one.',
         ]),
     'A finding that re-raises a decision is not a finding: reject it, citing the',
-    'decision, and do not fix it or ask about it again. Only a finding that brings',
-    'evidence the decision did not weigh goes to the operator — once, in one block,',
-    'naming the decision — and their answer replaces it.',
+    'decision. Only one that brings evidence the decision did not weigh goes to the',
+    'operator — once, naming the decision — and their answer replaces it.',
   ]
 }
 

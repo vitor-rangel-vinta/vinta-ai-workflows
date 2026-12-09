@@ -604,6 +604,26 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Agent prompts carry the rule, not its history.** The implementer, fixer and
+  review prompts shed the explanations behind the rules on committing, waiting,
+  delegating, gates, resource leases and needing a human decision, and the
+  implementer's generic first two working steps, drop the instructions a capable agent
+  needs no telling (that commands run in the worktree, what a gate's exit code
+  means, to read the code first), and tighten the pull request description and
+  review-loop sections. The rules are unchanged. A
+  cold implementer prompt is about 44% smaller, a fixer's 49%, a review's 28%
+  and a continued turn's 47%.
+- **A phase's review pass starts from the brief and the code.** The review
+  chore's prompt now tells the implementer to hand the reviewer, on its first
+  pass, only the diff scope, the phase brief, the plan-level sections, the
+  decisions made so far, and the choices it made where the brief is silent
+  (one line each, settled unless the reviewer finds evidence against one). It
+  adds no account of what it built and no known weak spots. Later passes may
+  carry the round's commit and the reasons for each rejected finding. The rule
+  is in the prompt, not enforced by maestro.
+- **Implementers are told that tests exercise the source, never the built
+  app.** No test may import, serve or read the build output, so the suite
+  passes on a fresh checkout before anything is built.
 - **Maestro's run coordinator decides questions about the code.** It
   answers an agent's question about the code at once, even one the spec
   leaves open, instead of leaving it to a person. It may now also reshape
@@ -613,7 +633,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   checks stay off limits, and a deferred phase's condition still needs
   `--coordinator-authority full`. Everything it decides reaches you on the
   plan's pull request before it merges.
-
 - **Maestro's interview page keeps the agent's chat in view and shows
   when the agent is working.** On a New feature session (spec, prototype,
   architecture, plan and setup), the agent's chat is a column beside the
@@ -643,7 +662,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   spinner. The browser and Maestro Desktop show the same page. The design
   system gains a `Spinner` and an indeterminate `Progress`
   (`value={null}`).
-
 - **Every feature has its own folder under `ai-plans/`.** `create-spec`
   creates `ai-plans/<date>-<feature>/`, and the spec, the plan, the
   workflow, the reviews and the run's tracking for that feature are all
@@ -660,7 +678,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file. `vinta-migrate-plans-specs` now proposes moving flat files into
   their folder, with the workflow, review and tracking beside them and the
   workflow's `plan_ref` rewritten. Run it when you want the new layout.
-
 - **`create-spec`'s Open questions say when each answer is needed**:
   before planning, before implementation, or before launch.
 - **`commands.lint` is optional in `.vinta-ai-workflows.yaml`.** A project
