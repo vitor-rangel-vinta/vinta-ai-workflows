@@ -276,31 +276,45 @@ test('the bar wears the brand in a browser, and leaves it to Maestro Desktop ins
 describe('starting a prototype, an architecture or a plan', () => {
   const PROTOTYPING = { prototyping: { enabled: true, missing: null, prototypesDir: 'prototypes' } } as const
 
-  test('the page and every card offer the three, each to its start form', async () => {
+  // The header's menu renders in a portal, outside the page's container, and
+  // only once opened; Radix opens it from the keyboard as well as the pointer.
+  const openNewMenu = (page: { container: HTMLElement }) => {
+    const trigger = page.container.querySelector('[data-features="new"] [data-action="new-menu"]') as Element
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+  }
+
+  test('New feature is one click; the menu beside it and every card offer the three', async () => {
     const page = await renderApp('', true, PROTOTYPING)
     await waitFor(() => expect(page.container.querySelector(`[data-feature="${ID}"]`)).not.toBe(null))
-    const href = (selector: string) => page.container.querySelector(selector)?.getAttribute('href')
+    const href = (selector: string) => document.querySelector(selector)?.getAttribute('href')
+    expect(href('[data-features="new"] [data-action="new-feature"]')).toBe('#/authoring')
+    expect(document.querySelector('[data-action="new-plan"]')).toBe(null)
+    openNewMenu(page)
     await waitFor(() => expect(href('[data-action="new-prototype"]')).toBe('#/new/prototype'))
     expect(href('[data-action="new-architecture"]')).toBe('#/new/architecture')
     expect(href('[data-action="new-plan"]')).toBe('#/new/plan')
+    expect(document.querySelector('[data-unavailable]')).toBe(null)
     const card = `[data-feature="${ID}"]`
     expect(href(`${card} [data-action="feature-new-prototype"]`)).toBe(`#/new/prototype/${ID}`)
     expect(href(`${card} [data-action="feature-new-architecture"]`)).toBe(`#/new/architecture/${ID}`)
     expect(href(`${card} [data-action="feature-new-plan"]`)).toBe(`#/new/plan/${ID}`)
-    expect(page.container.querySelector('[data-features="unavailable"]')).toBe(null)
   })
 
   test('an action the project cannot start is shown disabled, with what it is missing', async () => {
     const page = await renderApp('')
-    await waitFor(() => expect(page.container.querySelector('[data-features="unavailable"]')).not.toBe(null))
-    const button = page.container.querySelector('[data-action="new-prototype"]') as HTMLButtonElement
-    expect(button.tagName).toBe('BUTTON')
-    expect(button.disabled).toBe(true)
-    expect(button.title).toContain('integrations.prototype-lab: enabled')
+    await waitFor(() => expect(page.container.querySelector(`[data-feature="${ID}"]`)).not.toBe(null))
     const onCard = page.container.querySelector(`[data-feature="${ID}"] [data-action="feature-new-prototype"]`) as HTMLButtonElement
     expect(onCard.disabled).toBe(true)
-    expect(page.container.querySelector('[data-features="unavailable"] [data-unavailable="prototype"]')?.textContent).toContain('New Prototype: Prototyping is off')
-    expect(page.container.querySelector('[data-action="new-plan"]')?.getAttribute('href')).toBe('#/new/plan')
+    expect(onCard.title).toContain('integrations.prototype-lab: enabled')
+    openNewMenu(page)
+    await waitFor(() => expect(document.querySelector('[data-action="new-prototype"]')).not.toBe(null))
+    const item = document.querySelector('[data-action="new-prototype"]') as HTMLElement
+    expect(item.tagName).not.toBe('A')
+    expect(item.getAttribute('data-unavailable')).toBe('prototype')
+    expect(item.hasAttribute('data-disabled')).toBe(true)
+    expect(item.textContent).toContain('New Prototype')
+    expect(item.textContent).toContain('Prototyping is off')
+    expect(document.querySelector('[data-action="new-plan"]')?.getAttribute('href')).toBe('#/new/plan')
   })
 
   test('the start form says why it cannot start, and offers no start', async () => {

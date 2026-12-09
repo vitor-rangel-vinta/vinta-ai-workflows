@@ -12,9 +12,10 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Maestro starts a prototype, an architecture or a plan from the Features
-  page.** Beside **New feature**, the page now has **New Prototype**, **New
-  Architecture Plan** and **New Development Plan**, and every feature card
-  has the same three for its own feature. Each opens a start form: pick the
+  page.** **New feature** is now a split button: one click still starts a
+  spec, and its menu holds **New Prototype**, **New Architecture Plan** and
+  **New Development Plan**. Every feature card has the same three for its
+  own feature. Each opens a start form: pick the
   agent, optionally a spec, tick other artifacts in the project (specs,
   prototypes, architectures and plans, grouped by feature) as references, and
   type a prompt. From a card, the feature's spec and its other artifacts are
@@ -22,7 +23,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   session's inputs, as they are from **Generate plan**; everything else ticked
   reaches the agent as reference material for its interview. An action the
   project cannot start (no skill, prototyping off or not set up) is shown
-  disabled with the reason. A plan or architecture started with **no spec**
+  disabled with the reason, in the menu and on the cards. A plan or architecture started with **no spec**
   makes a new feature folder from the prompt: `plan-feature` and
   `plan-architecture` gain a *Hosted without a spec* section, and an
   architecture's `inputs.spec` is now optional in `architecture.v1`. The

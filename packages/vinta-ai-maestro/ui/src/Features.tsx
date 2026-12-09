@@ -10,12 +10,13 @@
  * plans directory, is a feature of its own. A session that has not written its
  * folder yet (a spec interview under way) is listed above them all.
  *
- * The page starts work as well as listing it: **New feature** (a spec
- * interview), and **New Prototype**, **New Architecture Plan** and **New
- * Development Plan**, which open their start form (`NewArtifact.tsx`). Each
- * card offers the last three for its own feature, whose artifacts the form
- * then takes as references. An action the project cannot start yet is shown
- * disabled, with what it is missing.
+ * The page starts work as well as listing it. **New feature** (a spec
+ * interview) is the header's one-click action; its menu holds **New
+ * Prototype**, **New Architecture Plan** and **New Development Plan**, which
+ * open their start form (`NewArtifact.tsx`). Each card offers the last three
+ * for its own feature, whose artifacts the form then takes as references. An
+ * action the project cannot start yet is shown disabled, with what it is
+ * missing.
  *
  * Every link is a fragment, so the token stays where the daemon put it (§10).
  * The lists have no stream, so the page re-reads them on a timer, as the runs
@@ -32,6 +33,7 @@ import {
 } from 'vinta-design-system/layout'
 import { Button } from 'vinta-design-system/ui/button'
 import { Card } from 'vinta-design-system/ui/card'
+import { SplitButton, SplitButtonAction, SplitButtonItem, SplitButtonMenu } from 'vinta-design-system/ui/split-button'
 import type { AuthoringIndex, AuthoringRecord, AuthoringStatus } from '../../src/authoring/wire.ts'
 import type {
   ArchitectureListResponse,
@@ -207,9 +209,6 @@ export function Features({
   }, [client, features, plans, architectures, authoring])
 
   const joined = lists === null ? null : joinFeatures(lists)
-  const blocked = NEW_KINDS.map((kind) => [kind, unavailable(index, kind)] as const).filter(
-    (entry): entry is readonly [NewKind, string] => entry[1] !== null,
-  )
 
   return (
     <section className="flex flex-col gap-5" data-view="features">
@@ -233,29 +232,38 @@ export function Features({
               All runs
             </a>
           </Button>
-          {NEW_KINDS.map((kind) => (
-            <NewAction key={kind} kind={kind} reason={unavailable(index, kind)} action={`new-${kind}`}>
-              {NEW[kind].title}
-            </NewAction>
-          ))}
-          <Button asChild size="sm">
-            <a href="#/authoring" data-action="new-feature">
-              <PlusIcon />
-              New feature
-            </a>
-          </Button>
+          <SplitButton size="sm" data-features="new">
+            <SplitButtonAction asChild>
+              <a href="#/authoring" data-action="new-feature">
+                <PlusIcon />
+                New feature
+              </a>
+            </SplitButtonAction>
+            <SplitButtonMenu label="Start something else" data-action="new-menu">
+              {NEW_KINDS.map((kind) => {
+                const reason = unavailable(index, kind)
+                return reason === null ? (
+                  <SplitButtonItem key={kind} href={newArtifactHref(kind)} data-action={`new-${kind}`}>
+                    <PlusIcon />
+                    {NEW[kind].title}
+                  </SplitButtonItem>
+                ) : (
+                  <SplitButtonItem
+                    key={kind}
+                    disabled
+                    description={reason}
+                    data-action={`new-${kind}`}
+                    data-unavailable={kind}
+                  >
+                    <PlusIcon />
+                    {NEW[kind].title}
+                  </SplitButtonItem>
+                )
+              })}
+            </SplitButtonMenu>
+          </SplitButton>
         </PageHeaderActions>
       </PageHeader>
-
-      {blocked.length > 0 && (
-        <ul className="-mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground" data-features="unavailable">
-          {blocked.map(([kind, reason]) => (
-            <li key={kind} data-unavailable={kind}>
-              {NEW[kind].title}: {reason}
-            </li>
-          ))}
-        </ul>
-      )}
 
       {failed && <ErrorNote>The features could not be listed.</ErrorNote>}
       {!failed && joined === null && <EmptyNote>Loading features…</EmptyNote>}
