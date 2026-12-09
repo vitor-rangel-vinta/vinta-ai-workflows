@@ -66,25 +66,31 @@ function AppBrand({
   )
 }
 
-/** The primary links, spaced as a group. */
+/**
+ * The primary links, spaced as a group. It fills the bar's height, so the
+ * current link's underline sits on the bar's bottom edge.
+ */
 function AppNav({ className, ...props }: React.ComponentProps<'nav'>) {
   return (
     <nav
       data-slot="app-nav"
       aria-label="Primary"
-      className={cn('flex items-center gap-1', className)}
+      className={cn('flex items-stretch gap-1 self-stretch', className)}
       {...props}
     />
   )
 }
 
 /**
- * One link in the bar. `current` marks the section the page is in, in the
- * text weight and with `aria-current`, so a reader hears it too.
+ * One link in the bar, with an optional leading icon among its children.
+ * `current` marks the section the page is in: in the text weight, with a line
+ * along the bar's bottom edge, and with `aria-current`, so a reader hears it
+ * too. The hover wash stays on the label, not the bar's full height.
  */
 function AppNavLink({
   className,
   current = false,
+  children,
   ...props
 }: React.ComponentProps<'a'> & { readonly current?: boolean }) {
   return (
@@ -92,12 +98,17 @@ function AppNavLink({
       data-slot="app-nav-link"
       aria-current={current ? 'page' : undefined}
       className={cn(
-        'rounded-md px-2.5 py-1.5 text-sm text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground hover:no-underline',
-        current && 'font-medium text-foreground',
+        'group relative flex shrink-0 items-center text-sm text-muted-foreground no-underline transition-colors hover:text-accent-foreground hover:no-underline',
+        "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors after:content-['']",
+        current && 'font-medium text-foreground after:bg-primary',
         className,
       )}
       {...props}
-    />
+    >
+      <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors group-hover:bg-accent [&_svg]:size-4 [&_svg]:shrink-0">
+        {children}
+      </span>
+    </a>
   )
 }
 

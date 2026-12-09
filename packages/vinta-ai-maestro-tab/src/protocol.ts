@@ -84,6 +84,18 @@ export interface ChatEntry {
   readonly at: string
 }
 
+/** One step of the turn that is running: something the agent said, or a tool it reached for. */
+export type PrototypeActivity =
+  | { readonly type: 'text'; readonly id: string; readonly text: string }
+  | {
+      readonly type: 'tool'
+      readonly id: string
+      /** `Read`, `Edit`, `Shell`… */
+      readonly verb: string
+      /** The path, command or pattern, on one line. */
+      readonly target: string | null
+    }
+
 /** Maestro's authoring statuses, as far as the tab tells them apart. */
 export type SessionStatus =
   | 'starting'
@@ -106,6 +118,8 @@ export interface PrototypeView {
   readonly server: { readonly url: string; readonly entry: string } | null
   readonly chat: readonly ChatEntry[]
   readonly queued: number
+  /** The running turn so far, oldest first. A maestro that does not report it yet sends none. */
+  readonly activity?: readonly PrototypeActivity[]
 }
 
 /** The cap maestro puts on one message, mirrored so the box can say so before sending. */

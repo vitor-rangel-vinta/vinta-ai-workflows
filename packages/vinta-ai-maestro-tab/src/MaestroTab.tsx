@@ -8,6 +8,9 @@
  * screens; `@` offers the screens, the anchors on this screen and the
  * comments. The agent's replies are markdown, and their `prototype:` links
  * move the viewer.
+ *
+ * While a turn runs, the conversation ends in what the agent has said and done
+ * so far, and the panel stays at that end unless the person scrolled up.
  */
 import {
   type KeyboardEvent,
@@ -15,6 +18,7 @@ import {
   type ReactElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +33,7 @@ import {
   MAX_MESSAGE_CHARS,
   MAX_REFERENCES,
   PACKAGE_NAME,
+  type PrototypeActivity,
   type PrototypeReference,
   type PrototypeView,
   type SessionStatus,
@@ -59,6 +64,77 @@ const STATUS: Readonly<Record<SessionStatus, { readonly tone: Tone; readonly lab
 }
 
 const CLOSED: ReadonlySet<SessionStatus> = new Set(['done', 'failed', 'cancelled'])
+
+const RUNNING: ReadonlySet<SessionStatus> = new Set(['starting', 'working'])
+
+/**
+ * Whether a turn is running or about to: a message the daemon accepted, or an
+ * approval, starts one within the moment it takes the stream to say so.
+ */
+function isWorking(view: PrototypeView): boolean {
+  if (RUNNING.has(view.status)) return true
+  return view.status === 'awaiting_feedback' && (view.queued > 0 || view.approved_at !== null)
+}
+
+/** How far from the end still counts as reading the latest message. */
+const NEAR_END_PX = 48
+
+/** The element that scrolls the tab: prototype-lab's panel, which the tab does not own. */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node !== null; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY
+    if (overflow === 'auto' || overflow === 'scroll') return node
+  }
+  return null
+}
+
+/**
+ * Keeps the panel at the conversation's end: when the tab opens, when a message
+ * arrives and while a reply grows. Someone who scrolled up to read is left
+ * where they are until they come back down, or send. Returns what a send calls.
+ *
+ * The end is the scroller's own: the composer sticks to the panel's bottom
+ * edge, so scrolling a message into view would leave it underneath.
+ */
+function useLatestInView(root: HTMLElement | null, changed: string): () => void {
+  const following = useRef(true)
+  const toEnd = useCallback(() => {
+    const scroller = root === null ? null : scrollerOf(root)
+    if (scroller !== null) scroller.scrollTop = scroller.scrollHeight
+  }, [root])
+
+  useEffect(() => {
+    const scroller = root === null ? null : scrollerOf(root)
+    if (root === null || scroller === null) return
+    const onScroll = (): void => {
+      following.current =
+        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= NEAR_END_PX
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    // Growth no render of this tab causes: a font arriving, the panel resized.
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (following.current) toEnd()
+          })
+    observer?.observe(root)
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      observer?.disconnect()
+    }
+  }, [root, toEnd])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the trigger, not an input.
+  useLayoutEffect(() => {
+    if (following.current) toEnd()
+  }, [changed, toEnd])
+
+  return useCallback(() => {
+    following.current = true
+    toEnd()
+  }, [toEnd])
+}
 
 /** The tab prototype-lab mounts, for the configuration the project's tabs module read. */
 export function maestroTab(config: TabConfig | null): (props: PanelTabProps) => ReactElement {
@@ -91,6 +167,13 @@ export function ConnectedTab({ api, config, client: injected }: ConnectedTabProp
   const client = useMemo(() => injected ?? createClient(config), [injected, config])
   const [view, setView] = useState<PrototypeView | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  const working = view !== null && isWorking(view)
+  const activity = working ? (view.activity ?? []) : []
+  const follow = useLatestInView(
+    root,
+    view === null ? '' : `${view.chat.length}:${activity.length}:${activity.at(-1)?.id ?? ''}:${working}`,
+  )
 
   useEffect(
     () =>
@@ -128,9 +211,13 @@ export function ConnectedTab({ api, config, client: injected }: ConnectedTabProp
   }
 
   const closed = CLOSED.has(view.status) || view.approved_at !== null
-  const status = STATUS[view.status] ?? { tone: 'idle' as const, label: view.status }
+  // A message just sent is already the agent's to answer, before the stream says `working`.
+  const status = STATUS[working ? 'working' : view.status] ?? {
+    tone: 'idle' as const,
+    label: view.status,
+  }
   return (
-    <div className="mpl" data-maestro="connected" data-status={view.status}>
+    <div ref={setRoot} className="mpl" data-maestro="connected" data-status={view.status}>
       <p className="mpl-status" data-field="status">
         <span className="mpl-dot" data-tone={status.tone} aria-hidden="true" />
         <span>
@@ -138,7 +225,8 @@ export function ConnectedTab({ api, config, client: injected }: ConnectedTabProp
             ? 'Approved. The agent is closing the session'
             : status.label}
         </span>
-        {view.queued > 0 && (
+        {/* Waiting for the person, a message is not queued behind anything: its turn is starting. */}
+        {view.queued > 0 && view.status !== 'awaiting_feedback' && (
           <span data-field="queued">
             · {view.queued} message{view.queued === 1 ? '' : 's'} queued
           </span>
@@ -151,9 +239,16 @@ export function ConnectedTab({ api, config, client: injected }: ConnectedTabProp
             : `Maestro refused: ${problem}`}
         </p>
       )}
-      <Conversation api={api} chat={view.chat} />
+      <Conversation api={api} chat={view.chat} working={working} activity={activity} />
       {!closed && (
-        <Composer api={api} client={client} onSent={(entry) => setView(appended(view, entry))} />
+        <Composer
+          api={api}
+          client={client}
+          onSent={(entry) => {
+            follow()
+            setView(appended(view, entry))
+          }}
+        />
       )}
       {!closed && view.status !== 'awaiting_answers' && (
         <Approve client={client} onProblem={setProblem} />
@@ -171,15 +266,15 @@ function appended(view: PrototypeView, entry: ChatEntry): PrototypeView {
 function Conversation({
   api,
   chat,
+  working,
+  activity,
 }: {
   readonly api: PrototypeLabApi
   readonly chat: readonly ChatEntry[]
+  readonly working: boolean
+  readonly activity: readonly PrototypeActivity[]
 }) {
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (chat.length > 0) end.current?.scrollIntoView?.({ block: 'end' })
-  }, [chat.length])
-  if (chat.length === 0) {
+  if (chat.length === 0 && !working) {
     return (
       <p className="mpl-hint">
         No messages yet. Point at something on the screen and tell the agent what to change.
@@ -222,7 +317,72 @@ function Conversation({
           )}
         </div>
       ))}
-      <div ref={end} />
+      {working && <Working api={api} activity={activity} />}
+    </div>
+  )
+}
+
+/** The tool calls of one stretch that stay on show; the ones before them are counted. */
+const SHOWN_TOOLS = 3
+
+type Stretch =
+  | { readonly type: 'text'; readonly id: string; readonly text: string }
+  | {
+      readonly type: 'tools'
+      readonly id: string
+      readonly tools: readonly Extract<PrototypeActivity, { type: 'tool' }>[]
+    }
+
+/** The turn's steps as a reader takes them: each thing said, and each run of tool calls between. */
+function stretches(activity: readonly PrototypeActivity[]): Stretch[] {
+  const out: Stretch[] = []
+  for (const step of activity) {
+    const last = out.at(-1)
+    if (step.type === 'text') out.push(step)
+    else if (last?.type === 'tools') out[out.length - 1] = { ...last, tools: [...last.tools, step] }
+    else out.push({ type: 'tools', id: step.id, tools: [step] })
+  }
+  return out
+}
+
+/** The turn that is running: what the agent has said and done so far, and that it is still at it. */
+function Working({
+  api,
+  activity,
+}: {
+  readonly api: PrototypeLabApi
+  readonly activity: readonly PrototypeActivity[]
+}) {
+  return (
+    <div className="mpl-entry" data-from="agent" data-field="working">
+      <div className="mpl-who">Agent</div>
+      {stretches(activity).map((stretch) => {
+        if (stretch.type === 'text') return <Reply key={stretch.id} api={api} text={stretch.text} />
+        const earlier = stretch.tools.length - SHOWN_TOOLS
+        return (
+          <div key={stretch.id} className="mpl-steps" data-field="steps">
+            {earlier > 0 && (
+              <div className="mpl-step">
+                {earlier} earlier step{earlier === 1 ? '' : 's'}
+              </div>
+            )}
+            {stretch.tools.slice(-SHOWN_TOOLS).map((tool) => (
+              <div key={tool.id} className="mpl-step" title={tool.target ?? undefined}>
+                <span className="mpl-step-verb">{tool.verb}</span>
+                {tool.target !== null && <span className="mpl-step-target">{tool.target}</span>}
+              </div>
+            ))}
+          </div>
+        )
+      })}
+      <div className="mpl-working" role="status">
+        <span className="mpl-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span>Working…</span>
+      </div>
     </div>
   )
 }

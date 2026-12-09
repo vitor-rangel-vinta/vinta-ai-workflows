@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": {
+    "slug": "boot-20261208-0b4e8a",
+    "title": "AI-tooling setup for todos-app",
+    "skill": "vinta-bootstrap-ai-tools"
+  },
+  "intro": "Round 1 of the setup: **scope**. The repo has no `ai-tools/` directory and no `AGENTS.md` (so this is a fresh bootstrap, nothing to reconcile). Two decisions remain before I analyse the codebase: which sub-skills run, and which AI tools get wired.",
+  "groups": [
+    {
+      "id": "A",
+      "title": "Scope",
+      "decisions": [
+        {
+          "id": "A2",
+          "title": "Which bootstrap steps should run?",
+          "short": "Sub-skills",
+          "why": "A skipped step leaves its files as they are, and a later step reads the inventory or files it would have written.",
+          "context": "Settled by the repo: there is no `ai-tools/` and no `AGENTS.md`, so a fresh bootstrap is the only mode. The steps are: analyse the codebase, write `AGENTS.md`, derive sub-agents, derive skills, migrate existing plans/specs, install the multi-vendor setup script.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "all",
+                "label": "All six steps",
+                "description": "Analyse, AGENTS.md, sub-agents, skills, plan migration, install.",
+                "consequences": "Writes `AGENTS.md`, `.vinta-ai-workflows.yaml`, `ai-tools/` and the vendor links. The plan-migration step is skipped automatically when no old plans are found.",
+                "recommended": true
+              },
+              {
+                "value": "no-derive-skills",
+                "label": "Skip derive-skills (foundation only)",
+                "description": "No project-specific skills are authored.",
+                "consequences": "Planning/implementation skills (plan-feature, implement-plan, …) will not be created; only AGENTS.md and the sub-agents ship."
+              }
+            ]
+          }
+        },
+        {
+          "id": "A3",
+          "title": "Which AI coding tools does the team use?",
+          "short": "Vendors",
+          "why": "Only the chosen tools get links and generated agent files, and each extra tool is another copy kept in sync.",
+          "context": "Canonical sources live in `ai-tools/`; each tool's directory is linked to them.\n\n```mermaid\nflowchart LR\n  A[ai-tools/skills + agents] --> C[.claude/]\n  A --> U[.cursor/]\n  A --> X[.codex/ + .agents/]\n  A --> P[.github/ Copilot]\n```",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "claude",
+                "label": "Claude Code",
+                "description": "`.claude/skills` and `.claude/agents`.",
+                "consequences": "Adds `claude` to `vendors`; skills are symlinked, agents generated as Markdown.",
+                "recommended": true
+              },
+              {
+                "value": "cursor",
+                "label": "Cursor",
+                "description": "`.cursor/skills` and `.cursor/agents`.",
+                "consequences": "Adds `cursor` to `vendors`."
+              },
+              {
+                "value": "copilot",
+                "label": "VS Code Copilot",
+                "description": "`.github/skills`, `.github/agents/*.agent.md`.",
+                "consequences": "Adds `copilot` to `vendors`."
+              },
+              {
+                "value": "codex",
+                "label": "Codex",
+                "description": "`.agents/skills` and `.codex/agents/*.toml`.",
+                "consequences": "Adds `codex` to `vendors`."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

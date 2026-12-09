@@ -163,6 +163,13 @@ async function answerRoundOnPage(
       await sleep(1600)
     }
   }
+  // The page keeps a round's draft and where it was: a resumed stage can
+  // reopen on a later decision, and the answers below start from the first.
+  const prev = visible(ctx, action('prev'))
+  while ((await prev.count()) > 0 && (await prev.getAttribute('disabled')) === null) {
+    await recorder.click(prev)
+    await sleep(300)
+  }
   const answers = answerRound(round, rules.answers, rules.defaultText)
   for (const [at, answer] of answers.entries()) {
     await answerOne(ctx, answer)
@@ -791,8 +798,18 @@ async function finalBranch(project: string, workflowId: string, log: Log): Promi
 }
 
 const ENDED = new Set(['done', 'failed', 'cancelled', 'stopped', 'interrupted', 'paused'])
-/** How long a run may sit on a person's answer before the e2e stops and says so. */
-const ASKING_GRACE_MS = 60_000
+/**
+ * How long a run may sit on any other question before the e2e stops and says
+ * so. The run coordinator wakes on every question and may answer it itself
+ * (retry a wave once it has fixed what failed it, say), so its turn gets time.
+ */
+const ASKING_GRACE_MS = 5 * 60_000
+/**
+ * An agent's question is the run coordinator's to decide once nobody has
+ * answered it for maestro's default `--decide-after` (30 minutes), so the e2e
+ * waits that long, and a little more, before it calls the run stuck.
+ */
+const AGENT_QUESTION_GRACE_MS = 33 * 60_000
 
 const runsDir = (project: string): string => join(project, '.vinta-ai-maestro', 'runs')
 
@@ -875,7 +892,11 @@ export async function runStage(ctx: FlowContext): Promise<void> {
   }
   log.info(`run ${runId}`)
 
-  const waves = new Map<number, WaveRecord>()
+  // A resumed stage keeps what it saw before: a wave that ran in parallel
+  // before the harness stopped is not seen again once it has ended.
+  const waves = new Map<number, WaveRecord>(
+    (ctx.state.run?.waves ?? []).map((wave) => [wave.wave, { ...wave, phases: [...wave.phases] }]),
+  )
   let shownWave = 0
   let askingSince: number | null = null
   const deadline = Date.now() + scenario.expect.maxRunMinutes * 60_000
@@ -887,11 +908,17 @@ export async function runStage(ctx: FlowContext): Promise<void> {
       waves.set(node.wave, wave)
     }
     const running = status.nodes.filter((node) => node.status === 'running')
+    let widened = false
     for (const wave of waves.values()) {
-      wave.maxParallel = Math.max(
-        wave.maxParallel,
-        running.filter((node) => node.wave === wave.wave).length,
-      )
+      const now = running.filter((node) => node.wave === wave.wave).length
+      if (now > wave.maxParallel) {
+        wave.maxParallel = now
+        widened = true
+      }
+    }
+    if (widened && ctx.state.run !== undefined) {
+      ctx.state.run.waves = [...waves.values()].sort((x, y) => x.wave - y.wave)
+      ctx.save()
     }
     const active = Math.max(0, ...running.map((node) => node.wave))
     if (active > shownWave) {
@@ -907,13 +934,17 @@ export async function runStage(ctx: FlowContext): Promise<void> {
     if (ENDED.has(status.state)) break
     // The scripted person answers interviews, not a run's questions: those
     // are decisions about the run (retry a wave, skip a phase) and belong to
-    // whoever is watching. Waiting on one until the deadline would only hide it.
+    // the run coordinator, then whoever is watching. Waiting on one until the
+    // deadline would only hide it.
     const asking = status.nodes.filter((node) => node.asking)
     askingSince = asking.length === 0 ? null : (askingSince ?? Date.now())
-    if (askingSince !== null && Date.now() - askingSince > ASKING_GRACE_MS) {
+    const grace = asking.every((node) => node.question?.kind === 'agent')
+      ? AGENT_QUESTION_GRACE_MS
+      : ASKING_GRACE_MS
+    if (askingSince !== null && Date.now() - askingSince > grace) {
       const questions = asking.map((node) => {
         const q = node.question
-        const choices = q?.choices === undefined ? '' : ` [${q.choices.join(' | ')}]`
+        const choices = q?.choices == null ? '' : ` [${q.choices.join(' | ')}]`
         return `${node.nodeId} asks: ${q?.question ?? 'a question'}${choices}`
       })
       throw new Error(

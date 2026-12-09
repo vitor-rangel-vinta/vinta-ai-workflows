@@ -1,0 +1,587 @@
+From 4f641c57e6efca4e528c02002c9d1de2c4f8e155 Mon Sep 17 00:00:00 2001
+From: vinta-e2e <e2e@example.invalid>
+Date: Tue, 8 Dec 2026 11:36:10 -0300
+Subject: [PATCH] docs: plan for TODOs with lists, tags and due dates
+
+---
+ .../2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md   | 333 ++++++++++++++++++
+ ...026-12-08-todos-lists-tags-due.review.json |  40 +++
+ ...6-12-08-todos-lists-tags-due.workflow.json | 182 ++++++++++
+ 3 files changed, 555 insertions(+)
+ create mode 100644 ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md
+ create mode 100644 ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.review.json
+ create mode 100644 ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.workflow.json
+
+diff --git a/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md
+new file mode 100644
+index 0000000..e9f3eec
+--- /dev/null
++++ b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md
+@@ -0,0 +1,333 @@
++# Todos with lists, tags and due dates — Implementation Plan
++
++## 1. Goals
++
++1. A requester with no lists sees the first-run screen, creates, renames and deletes lists from a sidebar, and each list is a page at `/lists/:listId`.
++2. Todos live in a list: add with title, tags and due date; mark done; rename, edit tags and date; delete. Overdue todos stand out.
++3. A list filters by one tag and sorts by due date, and the open list, filter and sort are in the address.
++4. Everything is kept in one SQLite file (`TODOS_DB_PATH`, default `data/todos.db`) and is read and written only by React Router loaders and actions.
++5. Every control carries the accessible name the spec and the prototype fix, as a literal.
++
++Non-goals:
++
++- A feature flag, and so no flag-removal phase. The feature is purely additive: the only existing route is the template welcome screen, which it replaces.
++- A screen to rename, merge or delete tags; text search; reordering or moving todos; reminders, notifications, repeating todos; subtasks, notes, priority; bulk actions; list archiving or reordering; import, export or backup; sign-in or more than one user; a conflict message for a stale tab.
++- Paging or a size limit on a list (a list stays at a few hundred todos or fewer).
++- Mobile layout (the prototype is desktop only).
++- Any change to the `Dockerfile`, `npm ci` or `npm run build` behaviour beyond keeping them working.
++- Editing `prototypes/` or the architecture files.
++
++## 2. Guiding Decisions
++
++| Decision | Resolution |
++|---|---|
++| **No feature flag** | The requester said so. The feature adds routes and tables nothing existing reads, so there is nothing to gate (see Non-goals). |
++| **Crew** | Three Tier 2 implementers on `claude-sonnet-5-5`, as requested: `tier2-1`, `tier2-2`, `tier2-3`. One lane each. The Phase 1 foundation is multi-file orchestration that the rubric would put at Tier 3. The plan makes it Tier 2 work by naming every signature, seam and contract test in the phase, and runs it at `high` effort (see Risk & Rollout Notes). |
++| **Wave shape** | Phase 1 is the whole of wave 1. Lists, tags and due dates are Phases 2, 3 and 4, all in wave 2, each on its own lane. This differs from the architecture's `build_order`, which chains the stores and the UI, because the requester asked for three independent phases. The split is by seam and the foundation makes it safe (next row). |
++| **Foundation owns every shared file (B1)** | Phase 1 writes the whole todo path (todos store, todo actions, `TodoForm`, `TodoRow`, list view, the lists store) and the route table, and wires the tag, overdue and sort seams to stubs. Phases 3 and 4 replace only the stub modules they own. Result: the three wave-2 phases touch disjoint files. |
++| **Seams the foundation pins** | `app/db/tags.server.ts` exports `upsertTags`, `setTodoTags`, `listTagsForList`, `listTagsForTodos`; `app/lib/tags.ts` exports `normalizeTags(raw: string): string[]`; `app/lib/overdue.ts` exports `isOverdue(todo, today: string): boolean` and `parseDueDate(raw: string): { ok: true; value: string \| null } \| { ok: false }`; `TagFilter` and `SortToggle` take the props the list view passes. Phase 1 ships inert stubs of each and a contract test per seam. |
++| **SQLite driver (AD1)** | `node:sqlite`, no new dependency, so the licence rule has nothing to check. Only `app/db/connection.server.ts` imports it. |
++| **Storage seam (AD2, AD8)** | A store module per aggregate over one connection module with a transaction helper. Foreign keys are on; a todo and its tag links are written in one transaction. |
++| **Routes (AD3)** | `/lists` layout, `/lists` index (first-run), `/lists/:listId`, and resource routes `/actions/lists` and `/actions/todos`. Only Phase 1 edits `app/routes.ts`. `/` redirects to `/lists`. |
++| **Rules and UI placement (AD4)** | Pure rules in `app/lib/`, presentational components in `app/components/`. `isOverdue` takes today as an argument. |
++| **Tags (AD5)** | `tags` table plus `todo_tags` join. One tag set shared by all lists; first spelling kept. |
++| **Column types (AD6)** | `due_date` is `YYYY-MM-DD` text, `done` is 0 or 1, creation order is the autoincrement id. |
++| **Mutations (AD7)** | Fetchers with revalidation. After deleting the open list, the first remaining list opens, or the first-run screen if none is left. |
++| **Migrations (AD9)** | Numbered SQL files tracked by `PRAGMA user_version`. Migration 0001 holds the whole schema, so no wave-2 phase adds a migration. The runner is idempotent. The CLI has a down option and a dry-run flag. The SQL is bundled into the server build, because the image copies only `build/` and `node_modules`. |
++| **Data file (AD10)** | `TODOS_DB_PATH`, default `data/todos.db`; the folder is created on first use; `data/` is added to `.gitignore` and `.dockerignore`; `CLAUDE.md` gains the variable. |
++| **Today (AD11, answered)** | The server's local date, read in the list view loader. Logs carry ids and error names only. A UTC container sets `TZ`. One browser on one machine. |
++| **Size (answered)** | A few hundred todos or fewer, so no paging. Indexes on `todos(list_id)` and `todo_tags(tag_id)` only. |
++| **Accessible names (answered)** | Spec: "New list", "List name", "New todo", "Tags", "Due date", "Add todo", "Done: <title>", "Sort by due date", "Filter by <tag>". Prototype: "Edit: <title>", "Delete: <title>", "Rename list <name>", "Delete list <name>", edit-row fields "Title", "Tags", "Due date", plus "Clear date", "Save", "Cancel". |
++| **Messages (answered)** | Blank list name: "Enter a list name." Repeated list name: "A list with that name already exists." Blank todo title: "Enter a title." They live in `app/lib/names.ts`. |
++| **Entry-point harness** | Phase 1 adds a Vitest `globalSetup` that runs `react-router build` once, and a helper that imports `build/server/index.js`, builds a request handler with `createRequestHandler` from `react-router`, and points `TODOS_DB_PATH` at a temp file. Every phase's entry-point test goes through the real route tree this way. The unit config stays free of the React Router plugin. |
++| **Gates** | `typecheck` and `test` from the project, plus a `build` gate (`npm run build`) because the image runs it. There is no linter, and typecheck is not a substitute for one. |
++| **Data classification** | Todos are the requester's own task notes, not PHI. Tests use synthetic titles. |
++
++## 3. Data Model Changes
++
++### 3.1 Migration 0001 — new tables
++
++Files: `@app/db/migrations/0001_init.up.sql`, `@app/db/migrations/0001_init.down.sql`.
++
++```sql
++create table lists (
++  id integer primary key,
++  name text not null collate nocase unique
++);
++create table todos (
++  id integer primary key autoincrement,
++  list_id integer not null references lists(id) on delete cascade,
++  title text not null,
++  done integer not null default 0,
++  due_date text
++);
++create table tags (
++  id integer primary key,
++  name text not null collate nocase unique
++);
++create table todo_tags (
++  todo_id integer not null references todos(id) on delete cascade,
++  tag_id integer not null references tags(id),
++  primary key (todo_id, tag_id)
++);
++create index todos_list_id on todos(list_id);
++create index todo_tags_tag_id on todo_tags(tag_id);
++```
++
++Down drops the four tables in reverse order. It is lossless only before any data exists, so it never runs on startup.
++
++### 3.2 Connection and runner
++
++`@app/db/connection.server.ts` opens the file once per process, creates its folder, runs `PRAGMA foreign_keys = ON`, applies pending migrations on first use, and exports a `transaction(fn)` helper. `@app/db/migrate.server.ts` takes migrations as data (`version`, `up`, `down`) so the app and the CLI load them differently, and applies each pending step in its own transaction.
++
++### 3.3 Type plumbing
++
++`Todo` (`id`, `listId`, `title`, `done`, `dueDate: string | null`, `tags: string[]`) and `List` (`id`, `name`, `todoCount`) are exported from `@app/db/types.server.ts`, so the stores and routes share one shape.
++
++## 4. API Design
++
++There is no HTTP API beyond React Router's own routes. Mutations are form posts to two resource routes.
++
++### 4.1 `/actions/lists` (action only)
++
++`POST` with `intent` of `create`, `rename` or `delete`, plus `name` or `listId`. Field errors return as `{ errors: { name: string } , values: { name: string } }` with status 400. Create redirects to `/lists/<id>`. Delete of the open list redirects to the first remaining list or `/lists`. Deleting a list already gone does nothing and redirects.
++
++### 4.2 `/actions/todos` (action only)
++
++`POST` with `intent` of `add`, `edit`, `done` or `delete`, plus `listId`, `todoId`, `title`, `tags`, `dueDate`, `done`. Field errors return as `{ errors: { title?: string; dueDate?: string }, values }` with status 400 and the typed text kept. Deleting a todo already gone returns the current data.
++
++### 4.3 Page routes
++
++`GET /lists/:listId?tag=<name>&sort=due` — the loader returns the list, its todos (filtered and sorted), the tags used in the list, the active tag, the sort flag and the server's today. An unknown `listId` returns a 404.
++
++## 5. Phased Rollout
++
++### Crew
++
++| Agent | Tier | Takes | Why this tier |
++|---|---|---|---|
++| `tier2-1` | 2 | Phase 1, Phase 2 | Phase 1 applies the architecture's fixed signatures and a known SQL schema; every seam and contract is named in the phase. Phase 2 follows `TodoRow`'s patterns from Phase 1 for the sidebar and the list actions, in the same session. |
++| `tier2-2` | 2 | Phase 3 | Tag normalisation rules plus a store that follows the todos store's shape, and a filter control from the prototype. |
++| `tier2-3` | 2 | Phase 4 | A pure overdue rule, date parsing and a toggle control, all with literal acceptance. |
++
++### Execution graph
++
++Wave = how deep a phase sits in the dependency graph. Phases in the same wave have no
++dependency on each other and are implemented concurrently.
++
++| Wave | Phases | Agent | Depends on |
++|---|---|---|---|
++| 1 | Phase 1 | `tier2-1` | — |
++| 2 | Phase 2, Phase 3, Phase 4 | `tier2-1`, `tier2-2`, `tier2-3` | Phase 1 |
++
++**File overlap:** phases in wave 2 touch disjoint files. Each owns its own entry-point test file. No wave-2 phase edits `app/routes.ts`, the migrations, `package.json` or `CLAUDE.md`.
++
++**Idle:** `tier2-2` and `tier2-3` have nothing in wave 1: the schema, the connection, the route table and the todo path have to exist before any seam can be filled, and one agent writes them.
++
++### Phase 1 — Storage, routes and todo path foundation
++
++**Goal**: ship the SQLite storage, every route, and the whole todo path (add, edit, done, delete, filter and sort queries) so lists, tags and due dates can be built side by side. Value on its own: none — the tag, overdue and date seams are stubs and no list can be created until Phase 2.
++
++**Depends on**: nothing — starts from the base branch.
++
++Changes:
++1. `@app/db/migrations/0001_init.up.sql` and `.down.sql`: the schema in Data Model Changes.
++2. `@app/db/migrate.server.ts`, `@app/db/connection.server.ts`, `@app/db/types.server.ts`: the runner, the connection with `TODOS_DB_PATH`, the transaction helper, the shared types. Migration SQL is imported with Vite's `?raw` so `react-router build` bundles it. If Vitest cannot resolve `node:sqlite`, fix it in `vitest.config.ts` (an `server.deps.external` entry) rather than avoiding the module.
++3. A migration CLI under `@app/db/` with `package.json` script `db:migrate`: runs up by default, `--down` runs the last step down, `--dry-run` prints the steps and changes nothing, and running it twice changes nothing the second time.
++4. `@app/db/lists.server.ts`: `listAll` (with todo counts), `getList`, `createList`, `renameList`, `deleteList` (cascading), `firstListId`. The unique-ignoring-capitals rule comes from the schema.
++5. `@app/db/todos.server.ts`: `listTodos(listId, { tag, sort })` with the tag filter and the due-date sort (earliest first, undated last; off is id order), `addTodo`, `editTodo`, `setDone`, `deleteTodo`. A write of a todo and its tags runs in one transaction and calls `setTodoTags` from the tags store.
++6. `@app/db/tags.server.ts` (stub): the four functions named in Guiding Decisions, with their final signatures. The stub of `setTodoTags` does nothing, `listTagsForList` and `listTagsForTodos` return empty results.
++7. `@app/lib/names.ts` (complete): `checkListName`, `checkTitle` and the three messages. `@app/lib/tags.ts` (stub): `normalizeTags` returns `[]`. `@app/lib/overdue.ts` (stub): `isOverdue` returns `false`; `parseDueDate` accepts an empty value only.
++8. `@app/routes.ts`: declares `/` (redirect to `/lists`), the `/lists` layout, its index, `/lists/:listId`, `/actions/lists` and `/actions/todos`. This is the only phase that edits it. Remove `@app/routes/home.tsx` and `@app/welcome/welcome.tsx`.
++9. `@app/routes/lists.tsx` and `@app/routes/lists.index.tsx` (placeholders: the layout renders an `Outlet`, the index renders a plain message), and `@app/routes/actions.lists.ts` (a stub action returning 501 until Phase 2).
++10. `@app/routes/actions.todos.ts`: the add, edit, done and delete intents, with field errors and typed text kept.
++11. `@app/routes/lists.$listId.tsx`: the loader above and the screen: todo form, todo list, empty-list message, filter and sort controls.
++12. `@app/components/TodoForm.tsx`, `@app/components/TodoRow.tsx` (complete, including the edit row and the overdue look driven by `isOverdue`), `@app/components/TagFilter.tsx` and `@app/components/SortToggle.tsx` (stubs that render nothing and take their final props).
++13. Test harness: `@app/test/build-server.ts` (Vitest `globalSetup`, runs `react-router build`), `@app/test/app-server.ts` (the request helper), and `vitest.config.ts` pointing at them.
++14. `.gitignore` and `.dockerignore`: add `data/`. `CLAUDE.md`: document `TODOS_DB_PATH` and the data file location under Environment Variables, and the new routes under Project Overview.
++
++Spec use-case: shared scaffolding for all; fully implements Add a todo (4) and Work a todo (5) except tags and dates, and the filter and sort queries of Filter and sort (6).
++
++**Prototype**: `prototypes/todos-lists-tags-due` — screens `list` (`default`, `editing-todo`), anchors `#todo-form`, `#todo-list`, `#empty-list-message`, `#edit-todo`, `#edit-todo-row`, `#clear-due-date`. Build `TodoForm` and `TodoRow` after them; `spec` notes `todo-form-rule` and `edit-todo-rule` are acceptance material (blank title refused beside the field; past date allowed; clearing the date makes the todo undated; done state is not touched by the edit row).
++
++**Architecture**: `cmp-migrations`, `cmp-connection`, `cmp-route-config`, `cmp-lists-store`, `cmp-todos-store`, `cmp-tags-store`, `cmp-rules`, `cmp-todos-actions`, `cmp-list-view`, `cmp-ui-components`, `AD1`, `AD2`, `AD3`, `AD4`, `AD6`, `AD8`, `AD9`, `AD10`, `ent-lists`, `ent-todos`, `ent-tags`, `ent-todo-tags`, `fl-add-todo`, `fl-work-todo`.
++
++Tests:
++- **Unit**: `@app/db/connection.server.test.ts` — creates the folder, foreign keys on, rollback on a thrown error. `@app/db/migrate.server.test.ts` — applies once, a second run changes nothing, down empties the schema, dry run changes nothing. `@app/db/lists.server.test.ts` — create, repeated name ignoring capitals refused, rename, delete cascades. `@app/db/todos.server.test.ts` — add, edit, done, delete, tag filter, sort with undated last. `@app/lib/names.test.ts` — blank, repeated and the exact messages.
++- **Contract**: `@app/db/seams.test.ts` — the tags store exports its four functions and `setTodoTags` runs inside the todos store's transaction; `@app/lib/seams.test.ts` — `normalizeTags`, `isOverdue` and `parseDueDate` have the pinned signatures. Phases 3 and 4 keep these passing.
++- **Entry point**: `@app/routes/todos.entry.test.ts` — through the built route tree: `GET /` redirects to `/lists`; with a list seeded through the lists store, `GET /lists/<id>` renders the form; `POST /actions/todos` adds, edits, ticks and deletes; a blank title returns 400 with the typed text kept. From the empty state, `GET /lists` answers 200.
++
++**Assigned to**: `tier2-1` (Tier 2) — data-access methods, a request-validated action and components after a prototype, against signatures this phase fixes itself. Above the rubric's Tier 2 in breadth; see Risk & Rollout Notes.
++
++**Effort**: `high` — one step above the Tier 2 start: it spans storage, routes and UI, and a wrong signature passes this phase's gates and breaks all three wave-2 phases.
++
++**Reusable skills**: `write-unit-test` (for the unit and contract tests).
++
++Acceptance: after merge, `GET /lists/<id>` on a list seeded in the database shows the todo form, and a form post to `POST /actions/todos` with title "Pay rent" adds a row labelled by "Done: Pay rent", while a blank "New todo" returns "Enter a title." beside the field; `npm run typecheck`, `npm test` and `npm run build` pass.
++
++### Phase 2 — Lists: create, rename, delete and first run
++
++**Goal**: the requester creates, renames and deletes lists from a sidebar, and the first-run screen asks for a first list.
++
++**Depends on**: Phase 1 (the `/lists` layout and index placeholders and the route table, `@app/db/lists.server.ts`, the `names.ts` checks and messages, and the `/actions/lists` stub route).
++
++Changes:
++1. `@app/routes/actions.lists.ts`: create, rename and delete with the name checks; field errors with the typed text kept; redirects as in API Design.
++2. `@app/components/Sidebar.tsx`: "New list" button, inline "List name" field saving on Enter, rows with "Rename list <name>" and "Delete list <name>", and the confirmation naming the list and its todo count.
++3. `@app/routes/lists.tsx`: the loader returns the lists with counts; the layout renders the sidebar and the `Outlet`. `@app/routes/lists.index.tsx`: the first-run screen with no todo form.
++
++Spec use-case: First run (1), Create a list (2), Rename or delete a list (3).
++
++**Prototype**: `prototypes/todos-lists-tags-due` — screens `first-run` (`default`, `naming`), `list` (`new-list`, `list-created`, `rename-list`, `delete-list`, `home-deleted`), anchors `#sidebar`, `#new-list`, `#rename-list`, `#delete-list`, `#delete-list-dialog`, `#confirm-delete-list`, `#first-run-message`, `#empty-list-message`. Notes `new-list-rule`, `rename-list-rule` and `delete-list-rule` are acceptance material: cancel or an unchanged name leaves the list as it was; deleting a list that is not open leaves the open list as it is. Deleting the open list opens the first remaining list, or the first-run screen (AD7).
++
++**Architecture**: `cmp-lists-actions`, `cmp-lists-layout`, `cmp-ui-components`, `AD7`, `fl-first-run-create-list`, `fl-rename-delete-list`.
++
++Tests:
++- **Unit**: `@app/routes/actions.lists.test.ts` — the action with each intent, including the repeated name ignoring capitals and a delete of a list already deleted.
++- **Entry point**: `@app/routes/lists.entry.test.ts` — through the built route tree: `GET /lists` with no list renders the first-run message and no "New todo" field; `POST /actions/lists` with `create` and "Home" redirects to the new list and the sidebar shows it; "home" after "Home" returns "A list with that name already exists." with the text kept; an empty name returns "Enter a list name."; `rename`; `delete` of the open list redirects to the first remaining list, and to `/lists` when none is left.
++
++**Assigned to**: `tier2-1` (Tier 2) — a resource route with validation, and a sidebar following the prototype and Phase 1's component patterns.
++
++**Effort**: `medium` — the tier's default: the brief and the prototype settle every state.
++
++**Reusable skills**: `write-unit-test`.
++
++Acceptance: at `GET /lists` with no lists, pressing "New list", typing "Home" in "List name" and pressing Enter (a `POST /actions/lists`) shows "Home" in the sidebar and opens `/lists/<id>`; deleting it through "Delete list Home" and confirming removes the list and its todos.
++
++### Phase 3 — Tags: normalise, store and filter
++
++**Goal**: a todo carries tags typed as comma-separated text, and one "Filter by <tag>" control per tag used in the open list filters the list.
++
++**Depends on**: Phase 1 (the stubbed `@app/db/tags.server.ts` and `@app/lib/tags.ts` seams the todos store and actions already call, the `tag` search parameter and tag filter query in the todos store and list view, and the `TagFilter` props the list view passes).
++
++Changes:
++1. `@app/lib/tags.ts`: `normalizeTags` splits on commas, trims, matches ignoring capitals, drops empties and repeats, keeps the first spelling.
++2. `@app/db/tags.server.ts`: `upsertTags` (first spelling kept), `setTodoTags` (replaces a todo's links), `listTagsForList` (only tags carried by todos in that list), `listTagsForTodos`.
++3. `@app/components/TagFilter.tsx`: one "Filter by <tag>" control per tag, the active one pressed; pressing it again clears the filter; the choice is kept in the address.
++
++Spec use-case: Add a todo (4, the tags part), Filter and sort (6, the tag filter).
++
++**Prototype**: `prototypes/todos-lists-tags-due` — screens `list` (`filtered`, `sorted-filtered`), anchor `#filter-billing`. Note `filter-rule` is acceptance material: one tag at a time, controls only for tags in the open list, so a new empty list has none.
++
++**Architecture**: `cmp-tags-store`, `cmp-rules`, `cmp-ui-components`, `AD5`, `fl-filter-sort`.
++
++Tests:
++- **Unit**: `@app/lib/tags.test.ts` — "money, home", "Money,money", empty entries, repeats, first spelling. `@app/db/tags.server.test.ts` — upsert ignoring capitals, replace links, a tag no todo in the list carries is absent.
++- **Entry point**: `@app/routes/tags.entry.test.ts` — through the built route tree: with a seeded list, `POST /actions/todos` adds "Pay rent" with tags "money, home" and `GET /lists/<id>` shows both tags with one "Filter by money" and one "Filter by home"; `GET /lists/<id>?tag=money` shows only the money todos.
++
++**Assigned to**: `tier2-2` (Tier 2) — validation with non-trivial rules and a store with a join, mirroring the todos store.
++
++**Effort**: `medium` — the tier's default: the rules are spelled out in the spec.
++
++**Reusable skills**: `write-unit-test`.
++
++Acceptance: after `POST /actions/todos` with "Tags" set to "money, home", `GET /lists/<id>` shows both tags and one "Filter by money" and one "Filter by home" control, and `GET /lists/<id>?tag=money` shows only todos with that tag and keeps it after a reload.
++
++### Phase 4 — Due dates: overdue, date entry and sort
++
++**Goal**: a todo takes an optional due date, overdue todos stand out, and "Sort by due date" orders the list.
++
++**Depends on**: Phase 1 (the stubbed `@app/lib/overdue.ts` seam that `TodoRow` and the todo actions already call, the `sort` search parameter and sort query in the todos store, and the `SortToggle` props the list view passes).
++
++Changes:
++1. `@app/lib/overdue.ts`: `isOverdue(todo, today)` is true when the todo is not done and its date is before today; `parseDueDate` accepts an empty value or a real `YYYY-MM-DD` date, a past date included.
++2. `@app/components/SortToggle.tsx`: the "Sort by due date" toggle, on and off kept in the address.
++
++Spec use-case: Add a todo (4, the date part), Filter and sort (6, the sort), Overdue (7).
++
++**Prototype**: `prototypes/todos-lists-tags-due` — screens `list` (`default`, `sorted`, `sorted-filtered`), anchors `#overdue-todo`, `#sort-by-due`. Notes `overdue-rule` and `sort-rule` are acceptance material: due today is not overdue; ticking done removes the look and keeps the date; done todos stay in place when sorting.
++
++**Architecture**: `cmp-rules`, `cmp-ui-components`, `AD6`, `AD11`, `fl-overdue`, `fl-filter-sort`.
++
++Tests:
++- **Unit**: `@app/lib/overdue.test.ts` — yesterday overdue, today not, done not, undated not, malformed text refused.
++- **Entry point**: `@app/routes/due.entry.test.ts` — through the built route tree: with a seeded list, `POST /actions/todos` adds dated and undated todos; `GET /lists/<id>?sort=due` shows the earliest first and the undated last; omitting `sort` restores creation order; a todo dated yesterday renders with the overdue look and, after `POST` with intent `done`, without it.
++
++**Assigned to**: `tier2-3` (Tier 2) — a pure rule with a literal table of cases and a small toggle control.
++
++**Effort**: `medium` — the tier's default: the rule is fully stated. The phase is under a few hundred lines; it stands alone because the requester asked for three independent phases in one wave.
++
++**Reusable skills**: `write-unit-test`.
++
++Acceptance: at `GET /lists/<id>`, a not-done todo dated yesterday carries the overdue look and one dated today does not; pressing "Sort by due date" (`?sort=due`) puts the earliest date first and the undated todo last, and pressing it again restores creation order.
++
++## 6. Risk & Rollout Notes
++
++- **No feature flag.** Nothing existing reads or writes the new routes or tables, so there is no flag, no flag-off test and no removal phase.
++- **Migrations.** The only migration is 0001, written in Phase 1; no wave-2 phase adds one, so no merge migration is needed. The runner is idempotent and the CLI has `--dry-run`. Down is reversible but deletes every row once data exists, so it never runs on startup; copy the file first.
++- **Data file.** `data/todos.db` is the only copy. Back it up by copying the file. The container replaces it unless a host folder is mounted at the data location, or `TODOS_DB_PATH` points at one. The deploy target is undecided.
++- **Single writer.** Exactly one server process uses the file.
++- **`node:sqlite` is experimental upstream.** Only `connection.server.ts` imports it and the Dockerfile pins Node 24. Vitest or Vite may not resolve it; Phase 1 fixes that in `vitest.config.ts`.
++- **Time zone.** A UTC container shows "overdue" by the UTC date. Set `TZ` on the container.
++- **Phase 1 breadth.** The rubric would place Phase 1 at Tier 3. The requester staffed Tier 2 only, so the plan compensates with `high` effort, fixed signatures, contract tests and a review that runs at the implementer's tier. If review rejects Phase 1 three times, the executor has no higher tier to move it to; a person looks at it.
++- **Entry-point tests build the app.** The `globalSetup` build adds a build to every `npm test` run, and the `test` gate gets a longer timeout. Each worktree builds into its own `build/`.
++- **Rollback.** Revert the plan's merge commits; the data file is untouched by code, and the down migration is available.
++
++## 7. Open Questions
++
++1. **Over what period is the hypothesis judged, and what happens if it fails?** The requester restated the signal (nothing overdue unnoticed for more than a day; failed if the notes file is still kept) and gave no period or next step. Recommended default: two weeks of use; if the notes file is still kept, revisit the scope. Owner: the requester. Needed before launch; no phase depends on it.
++2. **Does the container run with `TZ` set?** Default: the deploy target is undecided, so the plan only notes it. Owner: the requester, when the deploy target is chosen.
++
++## 8. Touch List
++
++**Phase 1**
++- @app/db/migrations/0001_init.up.sql
++- @app/db/migrations/0001_init.down.sql
++- @app/db/migrate.server.ts
++- @app/db/migrate.server.test.ts
++- @app/db/connection.server.ts
++- @app/db/connection.server.test.ts
++- @app/db/types.server.ts
++- @app/db/lists.server.ts
++- @app/db/lists.server.test.ts
++- @app/db/todos.server.ts
++- @app/db/todos.server.test.ts
++- @app/db/tags.server.ts (stub)
++- @app/db/seams.test.ts
++- @app/lib/names.ts
++- @app/lib/names.test.ts
++- @app/lib/tags.ts (stub)
++- @app/lib/overdue.ts (stub)
++- @app/lib/seams.test.ts
++- @app/components/TodoForm.tsx
++- @app/components/TodoRow.tsx
++- @app/components/TagFilter.tsx (stub)
++- @app/components/SortToggle.tsx (stub)
++- @app/routes/lists.tsx (placeholder)
++- @app/routes/lists.index.tsx (placeholder)
++- @app/routes/lists.$listId.tsx
++- @app/routes/actions.lists.ts (stub)
++- @app/routes/actions.todos.ts
++- @app/routes/actions.todos.test.ts
++- @app/routes/todos.entry.test.ts
++- @app/test/build-server.ts
++- @app/test/app-server.ts
++- [app/routes.ts](../../app/routes.ts)
++- [vitest.config.ts](../../vitest.config.ts)
++- [package.json](../../package.json)
++- [.gitignore](../../.gitignore)
++- [.dockerignore](../../.dockerignore)
++- [CLAUDE.md](../../CLAUDE.md)
++- removed: app/routes/home.tsx, app/welcome/welcome.tsx
++
++**Phase 2**
++- @app/routes/actions.lists.test.ts
++- @app/routes/lists.entry.test.ts
++- [app/routes/actions.lists.ts](../../app/routes/actions.lists.ts)
++- @app/components/Sidebar.tsx
++- [app/routes/lists.tsx](../../app/routes/lists.tsx)
++- [app/routes/lists.index.tsx](../../app/routes/lists.index.tsx)
++
++**Phase 3**
++- [app/lib/tags.ts](../../app/lib/tags.ts)
++- @app/lib/tags.test.ts
++- [app/db/tags.server.ts](../../app/db/tags.server.ts)
++- @app/db/tags.server.test.ts
++- [app/components/TagFilter.tsx](../../app/components/TagFilter.tsx)
++- @app/routes/tags.entry.test.ts
++
++**Phase 4**
++- [app/lib/overdue.ts](../../app/lib/overdue.ts)
++- @app/lib/overdue.test.ts
++- [app/components/SortToggle.tsx](../../app/components/SortToggle.tsx)
++- @app/routes/due.entry.test.ts
+diff --git a/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.review.json b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.review.json
+new file mode 100644
+index 0000000..2d6d31a
+--- /dev/null
++++ b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.review.json
+@@ -0,0 +1,40 @@
++{
++  "$schema": "https://github.com/vintasoftware/vinta-ai-workflows/schemas/plan-review.v1.schema.json",
++  "schema_version": 1,
++  "workflow_id": "2026-12-08-todos-lists-tags-due",
++  "status": "approved",
++  "approved_at": "2026-12-08T14:36:02.150Z",
++  "comments": [],
++  "conversation": [
++    {
++      "id": "m1",
++      "kind": "message",
++      "author": {
++        "kind": "agent",
++        "name": "claude-code"
++      },
++      "body": "The plan has 4 phases in 2 waves. Phase 1 (wave 1) is the foundation: storage, every route, and the whole todo path with stubs for tags, overdue and sort. Phases 2 lists, 3 tags and 4 due dates run side by side in wave 2 on three claude-sonnet-5-5 lanes, touching disjoint files. No feature flag. Least sure about: (1) Phase 1 is Tier 3-sized work staffed at Tier 2 with high effort, as you asked; (2) the entry-point tests build the app once per test run (Vitest globalSetup), which makes npm test slower; (3) Phase 4 is small and stands alone only because you asked for three parallel phases.",
++      "created_at": "2026-12-08T14:35:25.243Z"
++    },
++    {
++      "id": "m2",
++      "kind": "message",
++      "author": {
++        "kind": "agent",
++        "name": "claude-code"
++      },
++      "body": "Opening the review. The plan has 4 phases in 2 waves. Phase 1 (wave 1) is the foundation: storage, every route, and the whole todo path, with stubs for tags, overdue and sort. Phases 2 lists, 3 tags and 4 due dates run side by side in wave 2 on three claude-sonnet-5-5 lanes and touch disjoint files. No feature flag. Look first at: (1) Phase 1 is Tier 3-sized work staffed at Tier 2 with high effort, as you asked; (2) the entry-point tests build the app once per test run, so npm test is slower; (3) Phase 4 is small and stands alone only because you asked for three parallel phases.",
++      "created_at": "2026-12-08T14:35:41.741Z"
++    },
++    {
++      "id": "m3",
++      "kind": "approval",
++      "author": {
++        "kind": "human"
++      },
++      "body": "",
++      "created_at": "2026-12-08T14:36:02.150Z",
++      "delivered_at": "2026-12-08T14:36:02.151Z"
++    }
++  ]
++}
+diff --git a/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.workflow.json b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.workflow.json
+new file mode 100644
+index 0000000..88be10d
+--- /dev/null
++++ b/ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-todos-lists-tags-due.workflow.json
+@@ -0,0 +1,182 @@
++{
++  "$schema": "https://github.com/vintasoftware/vinta-ai-workflows/schemas/workflow.v1.schema.json",
++  "schema_version": 1,
++  "id": "2026-12-08-todos-lists-tags-due",
++  "plan_ref": "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md",
++  "plan_context_refs": [
++    "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md#1-goals",
++    "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md#2-guiding-decisions"
++  ],
++  "base_branch": "main",
++  "crew": {
++    "tier2-1": {
++      "tier": 2,
++      "model": "claude-sonnet-5-5",
++      "description": "Foundation and lists: store, routes and sidebar after fixed signatures and the prototype."
++    },
++    "tier2-2": {
++      "tier": 2,
++      "model": "claude-sonnet-5-5",
++      "description": "Tag rules, tags store and the tag filter control."
++    },
++    "tier2-3": {
++      "tier": 2,
++      "model": "claude-sonnet-5-5",
++      "description": "Overdue rule, date parsing and the sort toggle."
++    }
++  },
++  "defaults": {
++    "model": "claude-sonnet-5-5",
++    "pipeline": "standard-phase",
++    "gates": [
++      "typecheck",
++      "test",
++      "build"
++    ],
++    "chores": [
++      "review",
++      "deslop"
++    ]
++  },
++  "resources": {
++    "lane": {
++      "capacity": 3,
++      "kind": "worktree",
++      "description": "One desk per implementer, kept for the whole run."
++    }
++  },
++  "gates": {
++    "test": {
++      "type": "test",
++      "timeout_s": 900
++    },
++    "build": {
++      "cmd": "npm run build",
++      "timeout_s": 600
++    }
++  },
++  "chores": {
++    "review": {
++      "skill": "thermo-nuclear-review-loop",
++      "when": "review",
++      "prompt": "Run the thermo-nuclear-review-loop skill over this phase's diff until its reviewer approves it. Leave the lane as you found it apart from committed fixes: a mutation experiment runs in a throwaway worktree (git worktree add), never here, and `git status --porcelain` is empty before you state the verdict.",
++      "description": "The phase's code review: one reviewer sub-agent, the implementer fixing and answering it."
++    },
++    "deslop": {
++      "skill": "deslop-comments",
++      "prompt": "Rewrite the comments and doc blocks this phase wrote into Simple English, and delete the ones that should not be there. Comment-only: no renames, no logic changes.",
++      "description": "The comment-hygiene pass, on the diff that is about to merge."
++    }
++  },
++  "nodes": [
++    {
++      "id": "p1",
++      "name": "Storage, routes and todo path foundation",
++      "depends_on": [],
++      "prompt_ref": "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md#phase-1",
++      "touches": [
++        "app/db/migrations/",
++        "app/db/migrate.server.ts",
++        "app/db/migrate.server.test.ts",
++        "app/db/connection.server.ts",
++        "app/db/connection.server.test.ts",
++        "app/db/types.server.ts",
++        "app/db/lists.server.ts",
++        "app/db/lists.server.test.ts",
++        "app/db/todos.server.ts",
++        "app/db/todos.server.test.ts",
++        "app/db/tags.server.ts",
++        "app/db/seams.test.ts",
++        "app/lib/names.ts",
++        "app/lib/names.test.ts",
++        "app/lib/tags.ts",
++        "app/lib/overdue.ts",
++        "app/lib/seams.test.ts",
++        "app/components/TodoForm.tsx",
++        "app/components/TodoRow.tsx",
++        "app/components/TagFilter.tsx",
++        "app/components/SortToggle.tsx",
++        "app/routes/lists.tsx",
++        "app/routes/lists.index.tsx",
++        "app/routes/lists.$listId.tsx",
++        "app/routes/actions.lists.ts",
++        "app/routes/actions.todos.ts",
++        "app/routes/actions.todos.test.ts",
++        "app/routes/todos.entry.test.ts",
++        "app/test/build-server.ts",
++        "app/test/app-server.ts",
++        "app/routes.ts",
++        "app/routes/home.tsx",
++        "app/welcome/welcome.tsx",
++        "vitest.config.ts",
++        "package.json",
++        ".gitignore",
++        ".dockerignore",
++        "CLAUDE.md"
++      ],
++      "crew": "tier2-1",
++      "effort": "high"
++    },
++    {
++      "id": "p2",
++      "name": "Lists: create, rename, delete and first run",
++      "depends_on": [
++        {
++          "node": "p1",
++          "artifact": "the `/lists` layout and index placeholders and the route table, `app/db/lists.server.ts`, the `names.ts` checks and messages, and the `/actions/lists` stub route"
++        }
++      ],
++      "prompt_ref": "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md#phase-2",
++      "touches": [
++        "app/routes/actions.lists.ts",
++        "app/routes/actions.lists.test.ts",
++        "app/routes/lists.entry.test.ts",
++        "app/components/Sidebar.tsx",
++        "app/routes/lists.tsx",
++        "app/routes/lists.index.tsx"
++      ],
++      "crew": "tier2-1",
++      "effort": "medium"
++    },
++    {
++      "id": "p3",
++      "name": "Tags: normalise, store and filter",
++      "depends_on": [
++        {
++          "node": "p1",
++          "artifact": "the stubbed `app/db/tags.server.ts` and `app/lib/tags.ts` seams the todos store and actions already call, the `tag` search parameter and tag filter query in the todos store and list view, and the `TagFilter` props the list view passes"
++        }
++      ],
++      "prompt_ref": "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md#phase-3",
++      "touches": [
++        "app/lib/tags.ts",
++        "app/lib/tags.test.ts",
++        "app/db/tags.server.ts",
++        "app/db/tags.server.test.ts",
++        "app/components/TagFilter.tsx",
++        "app/routes/tags.entry.test.ts"
++      ],
++      "crew": "tier2-2",
++      "effort": "medium"
++    },
++    {
++      "id": "p4",
++      "name": "Due dates: overdue, date entry and sort",
++      "depends_on": [
++        {
++          "node": "p1",
++          "artifact": "the stubbed `app/lib/overdue.ts` seam that `TodoRow` and the todo actions already call, the `sort` search parameter and sort query in the todos store, and the `SortToggle` props the list view passes"
++        }
++      ],
++      "prompt_ref": "ai-plans/2026-12-08-todos-lists-tags-due/2026-12-08-TODOS_LISTS_TAGS_DUE_PLAN.md#phase-4",
++      "touches": [
++        "app/lib/overdue.ts",
++        "app/lib/overdue.test.ts",
++        "app/components/SortToggle.tsx",
++        "app/routes/due.entry.test.ts"
++      ],
++      "crew": "tier2-3",
++      "effort": "medium"
++    }
++  ]
++}

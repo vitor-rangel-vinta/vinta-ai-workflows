@@ -1,6 +1,6 @@
 [package]
 name = "vinta-ai-maestro-desktop"
-version = "0.11.0-alpha001"
+version = "0.11.0-alpha002"
 description = "Maestro Desktop: one app for many projects, each served by its own vinta-ai-maestro ui."
 edition = "2021"
 publish = false
@@ -14,7 +14,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# `unstable`: several webviews in one window (`Window::add_child`), so project pages sit beside
+# the project sidebar instead of in windows of their own.
+tauri = { version = "2", features = ["tray-icon", "unstable"] }
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

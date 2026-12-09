@@ -9,7 +9,7 @@ The end-to-end test of the whole toolchain, recorded on video. One run takes a s
 5. **architecture**: starts **Plan architecture** on the agreed prototype, or on the spec when there is none. `plan-architecture` interviews on the structural decisions, then hands over to the architecture's review page. The person looks through the components, flows and decisions, comments on a decision, sends the comment, waits for the agent's reply, and approves. The stage checks that the `.architecture.json` says `"status": "agreed"`. A scenario with `"architecture": null` skips it.
 6. **plan**: starts **Generate plan** from the last approved step, so the plan takes the prototype and follows the architecture. `plan-feature` interviews, the person looks at the plan's review page and its schedule, and approves.
 7. **run**: starts the run from the approved plan and follows it, noting how many phases each wave ran at once.
-8. **verify**: checks out the run's final branch and runs the app's own typecheck, tests and build.
+8. **verify**: checks out the run's final branch and runs the app's own typecheck, build and tests, in that order (tests may load the build).
 9. **demo**: serves the app and walks the scenario's demo on camera, including a server restart.
 10. **edit**: cuts the recording into `walkthrough.mp4`. Agent waits are fast-forwarded and still frames are dropped.
 
@@ -36,6 +36,43 @@ pnpm --filter vinta-e2e e2e run
 | `--permission` | `auto` | Passed to `maestro ui`. `ask` is refused because a run has nobody to answer it. |
 | `--until <stage>` | — | Stops after that stage. `--until prepare` is a free check of the setup. |
 | `--desktop` | off | Runs everything in Maestro Desktop, recorded from the screen, with no browser. macOS only. See below. |
+| `--start <stage>` | — | Starts at `spec`, `prototype`, `architecture`, `plan` or `run`, with every stage before it restored from a fixture instead of run. See below. |
+| `--fixture <name\|dir>` | the scenario's name | Which fixture `--start` restores from: a name under `fixtures/`, or a directory. |
+| `--keep-deps` | off | Keeps the run's `node_modules` when it ends. See [What a run leaves](#what-a-run-leaves). |
+
+### Starting from pre-defined stages
+
+A fixture is what a passing run's setup, spec, prototype, architecture and plan left behind. `--start` restores every stage before it from one, so a run pays only for the stages you want to look at. With `--until` it covers the usual cases:
+
+| To | Run with |
+|---|---|
+| Start with a pre-defined spec | `--start prototype` |
+| … spec and prototype | `--start architecture` |
+| … spec, prototype and architecture | `--start plan` |
+| … spec, prototype, architecture and plan | `--start run` |
+| Run the prototype only, on a pre-defined spec | `--start prototype --until prototype` |
+| Run the architecture only, on a pre-defined spec and prototype | `--start architecture --until architecture` |
+| Run the plan only, on a pre-defined spec, prototype and architecture | `--start plan --until plan` |
+
+`--start run --until verify` compares maestro's run on one fixed plan, for example a change to its prompts against `alpha`: the same command with `--source` pointing at each checkout. `--start <stage> --until prepare` restores and stops, a free check that a fixture still applies.
+
+The setup is restored too, so a restored project has the skills that were current when the fixture was captured, not your checkout's. Maestro itself is always packed from `--source`. Re-capture after a change to the bootstrap or the authoring skills that the stages you start from should see.
+
+Prepare runs as usual and then replays the fixture. Each stage's commits go in with `git am`, so the project's history reads as the live stages would have left it. The sessions' records go back to `.vinta-ai-maestro/authoring/` and their interviews' rounds and answers to `.vinta-ai-workflows/interviews/`, so the next stage starts from the restored session's page, as it does after a live one. The report marks those stages `restored`.
+
+Capture a fixture from a run that passed its plan stage:
+
+```bash
+pnpm --filter vinta-e2e e2e capture ~/.vinta-e2e/todos-lists-tags-due-20261208-1102
+```
+
+It writes `fixtures/<scenario>/`:
+- `fixture.json`: each stage's session ids and what it put in `state.json`.
+- `patches/<stage>.mbox`: the stage's commits, from `git format-patch`.
+- `store/authoring/<session>/`: the session record, its transcript and the prototype's chat.
+- `store/interviews/<session>/`: the rounds and answers.
+
+The fixture is committed, so capture scrubs it of the machine it ran on: the project, work-directory and home paths and the account name become placeholders that restore fills back in. Your git email is replaced with `person@example.invalid` and never comes back; `build-prototype` writes it into `prototype.md` as the prototype's owner. A fixture outlives maestro's version: restore points the setup's `package.json` change at the run's own tarballs.
 
 A run that fails keeps its state. Resume it at the stage that failed, or go back to an earlier stage with `--from`:
 
@@ -51,9 +88,9 @@ A run the machine died under resumes the same way. If it died during the run sta
 
 With `--desktop`, the whole run happens in Maestro Desktop, and nothing opens a browser until the demo of the built app. Prepare installs no skills, and the stages go like this:
 
-1. **bootstrap**: the person adds the project in Maestro Desktop, sees the check say it is not set up yet, opens it, and clicks **Go to project**. The app shows maestro's page in the project's own window. There the page's install step installs the bootstrap skills for Claude Code, and **Set up this project** starts `vinta-bootstrap-ai-tools`, which interviews on the page. The scripted person answers each round from the scenario's `bootstrap.answers`, with `bootstrap.defaultText` for free text no rule matches. Then the person runs the prototype-lab install the setup prints and writes prototype-lab's config and tabs files, which the setup prints for a person to add and never writes. They come from `templates/prototype-lab/<template>/`, and a file the project already has is kept.
+1. **bootstrap**: the person adds the project in Maestro Desktop, sees the check say it is not set up yet, opens it, and clicks **Go to project**. The app shows maestro's page beside its project list, in the project's own webview. There the page's install step installs the bootstrap skills for Claude Code, and **Set up this project** starts `vinta-bootstrap-ai-tools`, which interviews on the page. The scripted person answers each round from the scenario's `bootstrap.answers`, with `bootstrap.defaultText` for free text no rule matches. Then the person runs the prototype-lab install the setup prints and writes prototype-lab's config and tabs files, which the setup prints for a person to add and never writes. They come from `templates/prototype-lab/<template>/`, and a file the project already has is kept.
 2. **spec**, **architecture**, **plan** and **run** go as in the browser run, on maestro's page in the project's window, through the `ui` the app started.
-3. **prototype**: **Open prototype** on the session page opens the viewer in the app's prototype window, and the person works the viewer and its Maestro tab there.
+3. **prototype**: **Open prototype** on the session page opens the viewer in the project's prototype webview, in the same window, and the person works the viewer and its Maestro tab there.
 4. **verify** runs as in the browser run. Then Maestro Desktop quits, and **demo** walks the built web app in the browser as the browser run does. Playwright records it as a segment of its own, so the walkthrough goes from the app's windows straight into the demo and ends on the closing card.
 
 The harness drives the app's windows through its debug-only driver: [`window-page.ts`](src/window-page.ts) is a small stand-in for the Playwright locators the flow uses (role and name, label, text, CSS, filters), resolved inside the window, with Playwright's auto-waiting and a click made of pointer and mouse events. The window the run is on is placed where the screen recording crops, and is the only window kept on top. The recording is one segment per session, like the browser's.
@@ -75,6 +112,14 @@ In the work directory:
 - `walkthrough.mp4`, or `walkthrough-failed.mp4` when a stage failed.
 - `logs/`: every command's output, the bootstrap agent's transcript (`bootstrap.jsonl`) and its report, maestro's log with the access token redacted, and a screenshot of any failed demo step.
 - The project itself, with its plan branches, and `app/`, a worktree of the finished code.
+
+Without its `node_modules`, unless the run failed. Installed dependencies are nearly all of a work directory (about 2 GB: the project's, one copy per maestro lane, and `app/`'s), so a run that passes or stops at `--until` removes every `node_modules` under it when it ends. `--keep-deps` keeps them. A `resume` reinstalls the project's with `npm ci` before it goes on, and `verify` installs `app/`'s as it always does. A failed run keeps its dependencies, since it is the one you are likely to resume or inspect. For runs from before this, or ones you kept:
+
+```bash
+pnpm --filter vinta-e2e e2e clean ~/.vinta-e2e/*/
+```
+
+It skips a work directory an e2e is still running in.
 
 The run exits 1 when any stage fails. A stage fails when:
 

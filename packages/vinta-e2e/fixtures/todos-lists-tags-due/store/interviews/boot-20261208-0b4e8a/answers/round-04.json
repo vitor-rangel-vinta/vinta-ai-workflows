@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "round": 4,
+  "interview": "boot-20261208-0b4e8a",
+  "answers": [
+    {
+      "decision_id": "D1",
+      "status": "answered",
+      "values": [
+        "no"
+      ]
+    },
+    {
+      "decision_id": "D2",
+      "status": "answered",
+      "values": [
+        "no"
+      ]
+    },
+    {
+      "decision_id": "D3",
+      "status": "answered",
+      "values": [
+        "no"
+      ]
+    },
+    {
+      "decision_id": "D4",
+      "status": "answered",
+      "values": [
+        "no"
+      ]
+    },
+    {
+      "decision_id": "D5",
+      "status": "answered",
+      "values": [
+        "skill"
+      ]
+    },
+    {
+      "decision_id": "D6",
+      "status": "answered",
+      "values": [
+        "yes"
+      ]
+    },
+    {
+      "decision_id": "D8",
+      "status": "answered",
+      "values": [
+        "yes"
+      ]
+    },
+    {
+      "decision_id": "I2",
+      "status": "answered",
+      "values": [
+        "yes"
+      ]
+    },
+    {
+      "decision_id": "C11",
+      "status": "answered",
+      "values": [
+        "set"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:06:54.245Z"
+}

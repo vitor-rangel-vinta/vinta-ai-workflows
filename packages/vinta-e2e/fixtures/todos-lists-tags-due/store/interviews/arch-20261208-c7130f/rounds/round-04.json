@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "round": 4,
+  "interview": { "slug": "arch-20261208-c7130f", "title": "Todos with lists, tags and due dates — architecture", "skill": "plan-architecture" },
+  "intro": "Round 4: **one decision re-asked**. Round 3 is settled for **D9** (numbered SQL migrations tracked by `PRAGMA user_version`, with down files and a dry-run flag) and **D10** (`TODOS_DB_PATH`, default `data/todos.db`, Dockerfile unchanged).\n\n**D11** came back with no option picked and this text in \"Something else\":\n\n> A notes file with a heading per project. Nothing sorts by date, overdue things get buried, and tags are just words I search for.\n\nThat reads as a description of today's notes file (the spec's business context), not an answer about how \"today\" is decided or what the server logs, so I have not recorded a choice. I am not guessing one for you. Pick an option below, or type the answer you meant.",
+  "groups": [
+    {
+      "id": "E",
+      "title": "Migration, deployment and operations",
+      "decisions": [
+        {
+          "id": "D11",
+          "title": "How is \"today\" decided for the overdue rule, and what does the server log?",
+          "short": "Today and logging",
+          "why": "Overdue depends on the server's date; a container usually runs in UTC. Logging decides whether todo titles can leak into server output.",
+          "context": "Spec: *\"'Today' is the date on the machine running the server\"*, and open question 3 defaults to the server's date being the person's date, one browser on one machine. D4 made the overdue rule a pure function that takes `today` as an argument, so either option below only changes where the loader gets that value. Org rule: never log content values; use opaque ids.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "server-local-ids-only",
+                "label": "Server local date; log ids and error names only",
+                "description": "The loader computes `today` from the server's local date as `YYYY-MM-DD` and passes it to `overdue`. Server logs carry the operation, a list or todo id and the error name; never a title, list name or tag. In a container, set `TZ` if the host's zone differs from UTC.",
+                "consequences": "Matches the spec literally and needs no setting by default. A UTC container can show overdue a few hours early or late for the person; that is spec open question 3, left at its default. Tests pass a fixed `today`.",
+                "recommended": true
+              },
+              {
+                "value": "browser-date",
+                "label": "Browser's date sent with the request",
+                "description": "Send the browser's local date as a search parameter and compute overdue from it.",
+                "consequences": "Right in any time zone, but it contradicts the spec's \"server machine date\", puts the date in the URL that the spec keeps for list, filter and sort, and makes a bookmark show a stale day."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    }
+  ]
+}

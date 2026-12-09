@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": "spec-20261208-2a3036",
+  "answers": [
+    {
+      "decision_id": "A1",
+      "status": "answered",
+      "values": [
+        "personal-use"
+      ]
+    },
+    {
+      "decision_id": "A2",
+      "status": "answered",
+      "values": [
+        "notes-or-paper"
+      ]
+    },
+    {
+      "decision_id": "C1",
+      "status": "answered",
+      "values": [
+        "empty-prompt"
+      ]
+    },
+    {
+      "decision_id": "C2",
+      "status": "answered",
+      "values": [
+        "url-state"
+      ]
+    },
+    {
+      "decision_id": "C3",
+      "status": "answered",
+      "values": [
+        "shared-tags-list-filter"
+      ]
+    },
+    {
+      "decision_id": "C4",
+      "status": "answered",
+      "values": [
+        "one-at-a-time"
+      ]
+    },
+    {
+      "decision_id": "C5",
+      "status": "answered",
+      "values": [
+        "overdue-before-today"
+      ]
+    },
+    {
+      "decision_id": "C6",
+      "status": "answered",
+      "values": [
+        "confirm-then-delete"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:12:45.286Z"
+}

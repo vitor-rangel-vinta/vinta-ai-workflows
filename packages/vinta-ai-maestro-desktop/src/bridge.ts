@@ -1,10 +1,10 @@
 /**
- * What the app's window asks of the Rust side (`src-tauri/src/lib.rs`), and a
- * made-up stand-in for a plain browser and the tests.
+ * What the app's own webview asks of the Rust side (`src-tauri/src/lib.rs`),
+ * and a made-up stand-in for a plain browser and the tests.
  *
- * Nothing here carries a token: the window gets project states, attention
+ * Nothing here carries a token: this webview gets project states, attention
  * items (kinds and ids) and the project check. Tokens stay in Rust and in each
- * project's own window.
+ * project's page webview, which Rust places over this one's main area.
  */
 export type ProjectState = 'closed' | 'starting' | 'ready' | 'failed' | 'served_elsewhere'
 export type NotificationDetail = 'full' | 'minimal'
@@ -23,6 +23,24 @@ export interface ProjectView {
   message: string | null
   version: string | null
   waiting: number
+  /** Whether its prototype viewer is open. */
+  prototype: boolean
+}
+
+/** A page Rust shows over the main area: a project's maestro page or its prototype viewer. */
+export interface FrontPage {
+  id: string
+  page: 'project' | 'prototype'
+}
+
+/** The main area's margins from this webview's viewport edges, and that viewport's size, in CSS pixels. */
+export interface Insets {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  viewportWidth: number
+  viewportHeight: number
 }
 
 export interface AttentionItem {
@@ -51,6 +69,8 @@ export interface AppInfo {
   runtime: string | null
   runtimeError: string | null
   notificationDetail: NotificationDetail
+  /** Whether the app raises native notifications, for every project. */
+  notifications: boolean
   /** Whether this build updates itself. */
   updates: boolean
   /** Whether "Add WSL project" applies (Windows). */
@@ -91,15 +111,30 @@ export interface Bridge {
   removeProject(id: string): Promise<void>
   openProject(id: string): Promise<void>
   closeProject(id: string): Promise<void>
+  /** Shows an open project's maestro page over the main area. */
   showProject(id: string, route?: string): Promise<void>
+  /** Shows the project's open prototype viewer over the main area. */
+  showPrototype(id: string): Promise<void>
+  /** Closes the project's prototype viewer. */
+  closePrototype(id: string): Promise<void>
+  /** Hides whichever page is in front, so this webview's own content shows. */
+  hidePages(): Promise<void>
+  /** The page in front, or null. */
+  frontPage(): Promise<FrontPage | null>
+  /** Where the pages go: the main area, as this webview lays it out. */
+  setPageInsets(insets: Insets): Promise<void>
   checkProject(id: string): Promise<ProjectReport>
   setNotificationDetail(detail: NotificationDetail): Promise<void>
+  /** Native notifications on or off, for every project at once. */
+  setNotifications(on: boolean): Promise<void>
   /** The version an update would bring, or null. */
   checkUpdate(): Promise<string | null>
   /** Installs it and restarts the app. */
   installUpdate(): Promise<void>
-  /** Calls `onChange` when projects or attention change. Returns the unsubscribe. */
+  /** Calls `onChange` when projects, attention or the page in front change. Returns the unsubscribe. */
   subscribe(onChange: () => void): () => void
+  /** Calls `onReady` with a project's id when it has just opened and its page can show. */
+  onPageRequested(onReady: (id: string) => void): () => void
 }
 
 interface TauriGlobal {
@@ -135,15 +170,30 @@ export async function tauriBridge(): Promise<Bridge> {
     openProject: (id) => invoke('open_project', { id }),
     closeProject: (id) => invoke('close_project', { id }),
     showProject: (id, route) => invoke('show_project', { id, route: route ?? null }),
+    showPrototype: (id) => invoke('show_prototype_page', { id }),
+    closePrototype: (id) => invoke('close_prototype_page', { id }),
+    hidePages: () => invoke('hide_pages'),
+    frontPage: () => invoke('front_page'),
+    setPageInsets: (insets) => invoke('set_page_insets', { insets }),
     checkProject: (id) => invoke('check_project', { id }),
     setNotificationDetail: (detail) => invoke('set_notification_detail', { detail }),
+    setNotifications: (on) => invoke('set_notifications', { on }),
     checkUpdate: () => invoke('check_update'),
     installUpdate: () => invoke('install_update'),
     subscribe(onChange) {
-      const pending = [listen('projects-changed', onChange), listen('attention-changed', onChange), listen('update-ready', onChange)]
+      const pending = [
+        listen('projects-changed', onChange),
+        listen('attention-changed', onChange),
+        listen('update-ready', onChange),
+        listen('page-changed', onChange),
+      ]
       return () => {
         for (const unlisten of pending) void unlisten.then((stop) => stop())
       }
+    },
+    onPageRequested(onReady) {
+      const pending = listen<string>('page-requested', (event) => onReady(event.payload))
+      return () => void pending.then((stop) => stop())
     },
   }
 }
@@ -154,14 +204,17 @@ export async function tauriBridge(): Promise<Bridge> {
  */
 export function fakeBridge(): Bridge {
   const listeners = new Set<() => void>()
+  const requested = new Set<(id: string) => void>()
   const notify = () => {
     for (const listener of listeners) listener()
   }
+  let front: FrontPage | null = null
   let detail: NotificationDetail = 'full'
+  let notifications = true
   const projects: ProjectView[] = [
-    { id: 'p0000000000000001', name: 'storefront', path: '/Users/dev/code/storefront', kind: 'local', lastOpened: 1_764_000_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 1 },
-    { id: 'p0000000000000002', name: 'billing-api', path: '/Users/dev/code/billing-api', kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0 },
-    { id: 'p0000000000000003', name: 'ledger', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\ledger', kind: 'wsl', lastOpened: 1_763_900_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 0 },
+    { id: 'p0000000000000001', name: 'storefront', path: '/Users/dev/code/storefront', kind: 'local', lastOpened: 1_764_000_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 1, prototype: true },
+    { id: 'p0000000000000002', name: 'billing-api', path: '/Users/dev/code/billing-api', kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false },
+    { id: 'p0000000000000003', name: 'ledger', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\ledger', kind: 'wsl', lastOpened: 1_763_900_000_000, state: 'ready', message: null, version: '0.11.0', waiting: 0, prototype: false },
   ]
   /** Runs still going, by project: the WSL one has one, so closing it warns. */
   const liveRuns: Record<string, number> = { p0000000000000003: 1 }
@@ -192,6 +245,7 @@ export function fakeBridge(): Bridge {
       runtime: 'workspace',
       runtimeError: null,
       notificationDetail: detail,
+      notifications,
       updates: false,
       wsl: true,
     }),
@@ -204,7 +258,7 @@ export function fakeBridge(): Bridge {
     addProject: async (path) => {
       if (projects.some((project) => project.path === path)) throw new Error('this project is already in the list')
       const id = `p${(projects.length + 1).toString(16).padStart(16, '0')}`
-      projects.push({ id, name: path.split('/').pop() ?? path, path, kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0 })
+      projects.push({ id, name: path.split('/').pop() ?? path, path, kind: 'local', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false })
       notify()
       return id
     },
@@ -213,8 +267,9 @@ export function fakeBridge(): Bridge {
       if (projects.some((project) => project.path === url)) throw new Error('already in the list')
       const id = `p${(projects.length + 1).toString(16).padStart(16, '0')}`
       const port = url.split(':').pop() ?? ''
-      projects.push({ id, name: name.trim() || `Remote on ${port}`, path: url, kind: 'remote', lastOpened: Date.now(), state: 'ready', message: null, version: null, waiting: 0 })
+      projects.push({ id, name: name.trim() || `Remote on ${port}`, path: url, kind: 'remote', lastOpened: Date.now(), state: 'ready', message: null, version: null, waiting: 0, prototype: false })
       notify()
+      for (const onReady of requested) onReady(id)
       return id
     },
     connectRemote: async (id, address) => {
@@ -222,6 +277,7 @@ export function fakeBridge(): Bridge {
       project.path = fakeRemote(address)
       project.state = 'ready'
       notify()
+      for (const onReady of requested) onReady(id)
     },
     listWslDistros: async () => ['Ubuntu', 'Debian'],
     addWslProject: async (distro, linuxPath) => {
@@ -229,7 +285,7 @@ export function fakeBridge(): Bridge {
       const path = `\\\\wsl.localhost\\${distro}${linuxPath.replaceAll('/', '\\')}`
       if (projects.some((project) => project.path === path)) throw new Error('already in the list')
       const id = `p${(projects.length + 1).toString(16).padStart(16, '0')}`
-      projects.push({ id, name: linuxPath.split('/').pop() ?? linuxPath, path, kind: 'wsl', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0 })
+      projects.push({ id, name: linuxPath.split('/').pop() ?? linuxPath, path, kind: 'wsl', lastOpened: null, state: 'closed', message: null, version: null, waiting: 0, prototype: false })
       notify()
       return id
     },
@@ -243,6 +299,7 @@ export function fakeBridge(): Bridge {
       return `${live === 1 ? '1 run is' : `${live} runs are`} still going in this project. Once the app stops holding the distro open, WSL may shut it down when it is idle, which stops those runs; maestro picks them back up when you open the project again.`
     },
     removeProject: async (id) => {
+      if (front?.id === id) front = null
       projects.splice(projects.indexOf(find(id)), 1)
       delete items[id]
       notify()
@@ -254,15 +311,39 @@ export function fakeBridge(): Bridge {
       project.version = '0.11.0'
       project.lastOpened = Date.now()
       notify()
+      for (const onReady of requested) onReady(id)
     },
     closeProject: async (id) => {
       const project = find(id)
       project.state = 'closed'
       project.version = null
+      project.prototype = false
+      if (front?.id === id) front = null
       delete items[id]
       notify()
     },
-    showProject: async () => {},
+    showProject: async (id) => {
+      if (find(id).state !== 'ready') throw new Error('the project is not open')
+      front = { id, page: 'project' }
+      notify()
+    },
+    showPrototype: async (id) => {
+      if (!find(id).prototype) throw new Error('the prototype is not open')
+      front = { id, page: 'prototype' }
+      notify()
+    },
+    closePrototype: async (id) => {
+      find(id).prototype = false
+      if (front?.id === id && front.page === 'prototype') front = { id, page: 'project' }
+      notify()
+    },
+    hidePages: async () => {
+      if (front === null) return
+      front = null
+      notify()
+    },
+    frontPage: async () => front,
+    setPageInsets: async () => {},
     checkProject: async (id) => {
       if (find(id).kind === 'remote') throw new Error('a remote project is checked on its own machine')
       return {
@@ -285,6 +366,10 @@ export function fakeBridge(): Bridge {
     setNotificationDetail: async (next) => {
       detail = next
     },
+    setNotifications: async (on) => {
+      notifications = on
+      notify()
+    },
     checkUpdate: async () => {
       throw new Error('this build does not update itself')
     },
@@ -294,6 +379,10 @@ export function fakeBridge(): Bridge {
     subscribe(onChange) {
       listeners.add(onChange)
       return () => listeners.delete(onChange)
+    },
+    onPageRequested(onReady) {
+      requested.add(onReady)
+      return () => requested.delete(onReady)
     },
   }
 }

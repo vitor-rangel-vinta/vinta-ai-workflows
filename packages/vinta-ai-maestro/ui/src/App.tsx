@@ -10,11 +10,18 @@
  * one node's transcript under another's name; remounting is the cheapest way
  * to be sure neither can happen.
  *
- * The chrome is the design system’s shell: one sticky bar — brand, the three
+ * The chrome is the design system’s shell: one sticky bar — brand, the two
  * sections, the notification inbox, the theme — and one bounded column under it.
  * Nothing decorative; this is a tool, and the bar's whole job is to say where
  * you are and get out of the way.
+ *
+ * Two sections, because everything a feature has hangs off the Features page:
+ * starting one, its plan under review and in the editor, its run. The runs,
+ * plans and editor lists still have their routes, reached from there; the
+ * daemon log is a tab of Settings. Inside Maestro Desktop the bar leaves the
+ * brand out: the app's own projects sidebar wears it.
  */
+import { LayoutListIcon, SettingsIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AppBrand,
@@ -33,7 +40,10 @@ import { BrandMark } from './Brand.tsx'
 import type { Client } from './client.ts'
 import { DiffView } from './DiffView.tsx'
 import { EditorList, EditorView } from './Editor.tsx'
+import { FeatureDocumentView, Features } from './Features.tsx'
+import { pageFeaturesClient, type FeaturesClient } from './features-client.ts'
 import { Logs } from './Logs.tsx'
+import { Segmented } from './Segmented.tsx'
 import { pageLogsClient, type LogsClient } from './logs-client.ts'
 import { pageWorkflowClient, type WorkflowClient } from './editor-client.ts'
 import { NodeView } from './Node.tsx'
@@ -50,6 +60,7 @@ import { SettingsView } from './Settings.tsx'
 import { pageSettingsClient, type SettingsClient } from './settings-client.ts'
 import { pageDevicesClient, type DevicesClient } from './devices-client.ts'
 import { ThemeProvider, ThemeToggle } from './theme.tsx'
+import { inDesktopApp } from './token.ts'
 
 // A run id is one segment — `encodeURIComponent` guarantees it — so the node
 // route cannot be swallowed by the run route.
@@ -68,8 +79,14 @@ const PLANS_ROUTE = /^#\/plans(?:\/([^/]+))?$/
 const ARCHITECTURES_ROUTE = /^#\/architectures(?:\/([^/]+))?$/
 const SETTINGS_ROUTE = /^#\/settings$/
 const AUTHORING_ROUTE = /^#\/authoring(?:\/([^/]+))?$/
+const RUNS_ROUTE = /^#\/runs$/
+// A feature id and a document name are one segment each, so the two cannot run into each other.
+const FEATURES_ROUTE = /^#\/features(?:\/([^/]+)\/([^/]+))?$/
 
 type Route =
+  // The Features page (`#/`, `#/features`) and one of a feature's documents.
+  | { readonly kind: 'features'; readonly document: { readonly featureId: string; readonly name: string } | null }
+  | { readonly kind: 'runs' }
   | { readonly kind: 'run'; readonly runId: string; readonly nodeId: string | null }
   // §13.2's replay is its own member rather than a flag on `run`: it reads a
   // different endpoint, holds a scrub position instead of a socket, and must
@@ -120,8 +137,11 @@ export function App({
   settings,
   authoring,
   devices,
+  features,
 }: {
   readonly client: Client
+  /** The Features page's folders, for the same reason `workflows` is a prop. */
+  readonly features?: FeaturesClient
   readonly workflows?: WorkflowClient
   /** §13.2's log reader, for the same reason `workflows` is a prop. */
   readonly replay?: ReplayClient
@@ -147,6 +167,7 @@ export function App({
   const settingsClient = useMemo(() => settings ?? pageSettingsClient(), [settings])
   const devicesClient = useMemo(() => devices ?? pageDevicesClient(), [devices])
   const authoringClient = useMemo(() => authoring ?? pageAuthoringClient(), [authoring])
+  const featuresClient = useMemo(() => features ?? pageFeaturesClient(), [features])
   // §9.1: what is waiting is announced whatever is on screen, not only on its run.
   useAttention(client.attention)
 
@@ -156,46 +177,27 @@ export function App({
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  const section =
-    route?.kind === 'editor'
-      ? 'editor'
-      : route?.kind === 'logs'
-        ? 'logs'
-        : route?.kind === 'plans' || route?.kind === 'architecture'
-          ? 'plans'
-          : route?.kind === 'settings'
-            ? 'settings'
-            : route?.kind === 'authoring'
-              ? 'authoring'
-              : 'runs'
+  const section = route?.kind === 'settings' || route?.kind === 'logs' ? 'settings' : 'features'
 
   return (
     <ThemeProvider>
       <AppShell className="app">
         <AppTopbar className="app-head">
-          <AppBrand href="#/">
-            <BrandMark />
-            {/* The name wraps onto two lines on a phone and pushes the inbox off
-                the edge; the mark alone is the brand there. */}
-            <span className="hidden sm:inline">AI Maestro</span>
-          </AppBrand>
+          {!inDesktopApp() && (
+            <AppBrand href="#/" data-brand>
+              <BrandMark />
+              {/* The name wraps onto two lines on a phone and pushes the inbox off
+                  the edge; the mark alone is the brand there. */}
+              <span className="hidden sm:inline">AI Maestro</span>
+            </AppBrand>
+          )}
           <AppNav className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <AppNavLink href="#/authoring" current={section === 'authoring'}>
-              New feature
-            </AppNavLink>
-            <AppNavLink href="#/" current={section === 'runs'}>
-              Runs
-            </AppNavLink>
-            <AppNavLink href="#/plans" current={section === 'plans'}>
-              Plans
-            </AppNavLink>
-            <AppNavLink href="#/editor" current={section === 'editor'}>
-              Editor
-            </AppNavLink>
-            <AppNavLink href="#/logs" current={section === 'logs'}>
-              Logs
+            <AppNavLink href="#/" current={section === 'features'}>
+              <LayoutListIcon />
+              Features
             </AppNavLink>
             <AppNavLink href="#/settings" current={section === 'settings'}>
+              <SettingsIcon />
               Settings
             </AppNavLink>
           </AppNav>
@@ -212,9 +214,45 @@ export function App({
   )
 
   function view() {
-    if (route === null) return <Runs client={client} />
-    if (route.kind === 'logs') return <Logs logs={logsClient} />
-    if (route.kind === 'settings') return <SettingsView settings={settingsClient} devices={devicesClient} />
+    if (route === null || route.kind === 'features') {
+      return route?.document == null ? (
+        <Features
+          client={client}
+          features={featuresClient}
+          plans={plansClient}
+          architectures={architecturesClient}
+          authoring={authoringClient}
+        />
+      ) : (
+        <FeatureDocumentView
+          key={`${route.document.featureId}/${route.document.name}`}
+          features={featuresClient}
+          featureId={route.document.featureId}
+          name={route.document.name}
+        />
+      )
+    }
+    if (route.kind === 'runs') return <Runs client={client} />
+    if (route.kind === 'logs' || route.kind === 'settings') {
+      return (
+        <div className="flex flex-col gap-5">
+          <Segmented
+            label="Settings"
+            size="sm"
+            className="w-fit"
+            options={[
+              { value: 'settings', label: 'Configuration' },
+              { value: 'logs', label: 'Logs' },
+            ]}
+            value={route.kind}
+            onChange={(next) => {
+              location.hash = next === 'logs' ? '#/logs' : '#/settings'
+            }}
+          />
+          {route.kind === 'logs' ? <Logs logs={logsClient} /> : <SettingsView settings={settingsClient} devices={devicesClient} />}
+        </div>
+      )
+    }
     if (route.kind === 'authoring') {
       return route.sessionId === null ? (
         <AuthoringList authoring={authoringClient} />
@@ -292,6 +330,18 @@ export function App({
 
 
 function routeOf(hash: string): Route | null {
+  const features = FEATURES_ROUTE.exec(hash)
+  if (features !== null) {
+    const [, featureId, name] = features
+    return {
+      kind: 'features',
+      document:
+        featureId === undefined || name === undefined
+          ? null
+          : { featureId: decodeURIComponent(featureId), name: decodeURIComponent(name) },
+    }
+  }
+  if (RUNS_ROUTE.test(hash)) return { kind: 'runs' }
   if (LOGS_ROUTE.test(hash)) return { kind: 'logs' }
   if (SETTINGS_ROUTE.test(hash)) return { kind: 'settings' }
   const authoring = AUTHORING_ROUTE.exec(hash)

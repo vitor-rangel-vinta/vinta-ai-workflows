@@ -251,9 +251,13 @@ export type RunStartRefusal =
   /** The lane pool refused: disk, a failing `setup_cmd`, a missing env file. */
   | 'provision'
 
-export type RunStartRequest =
+export type RunStartRequest = (
   | { readonly kind: 'workflow'; readonly workflowId: string }
   | { readonly kind: 'resume'; readonly runId: string }
+) & {
+  /** `--decide-after` for this run, over the host's own. */
+  readonly decideAfter?: string
+}
 
 export type RunStartOutcome =
   | { readonly ok: true; readonly runId: string }

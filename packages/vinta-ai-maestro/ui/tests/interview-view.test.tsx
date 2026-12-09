@@ -428,11 +428,44 @@ test('hosted, a submitted round shows the agent at work only while its session r
   expect(text(page.container, '[data-status]')).toBe('Round 1 was submitted.')
   expect(page.container.querySelector('footer[data-loading]')).toBe(null)
   // The bar closes the panel it sits in, so it takes the panel's bottom corners.
-  expect(page.container.querySelector('footer')?.className).toContain('rounded-b-xl')
+  const bar = page.container.querySelector('footer')?.className ?? ''
+  expect(bar).toContain('rounded-b-xl')
+  // Stuck over the middle of a round taller than its scroller, it is still the
+  // card's bottom: the card's border on three sides, lying over the card's
+  // own, and a band of the page's colour that hides the card going on behind
+  // the corners — clipped, or it would cover the decision above the bar too.
+  expect(bar).toContain('-mx-px -mb-px')
+  expect(bar).toContain('border-x border-b')
+  expect(bar).toMatch(/shadow-\[[^\]]*var\(--background\)\]/)
+  expect(bar).toContain('[clip-path:inset(0_')
 
   page.rerender(<HostedInterview client={client} pollMs={POLL_MS} working />)
   expect(text(page.container, '[data-status]')).toContain('Waiting for the agent')
   expect(page.container.querySelector('footer[data-loading] [data-agent-progress]')).not.toBe(null)
+})
+
+test('hosted, the question panel sits under the decision; on its own page it is a column beside it', async () => {
+  const hosted = render(<HostedInterview client={double()} pollMs={POLL_MS} />)
+  await waitFor(() => expect(hosted.container.querySelector('[data-decision="A1"]')).not.toBe(null))
+  expect(hosted.container.querySelector('[data-decision="A1"] [data-side="below"]')).not.toBe(null)
+  expect(hosted.container.querySelector('[data-decision="A1"] [data-field="general-note"]')).not.toBe(null)
+  hosted.unmount()
+
+  const { container } = await open(double())
+  expect(container.querySelector('[data-side]')?.getAttribute('data-side')).toBe('beside')
+  expect(container.querySelector('[data-decision="A1"] [data-side]')).toBe(null)
+})
+
+test('a custom answer is typed into a box that starts as one line and may grow', async () => {
+  const { container } = await open(double())
+  const box = container.querySelector('[data-field="other"]')
+  expect(box?.tagName).toBe('TEXTAREA')
+  expect(box?.getAttribute('rows')).toBe('1')
+  // Ten lines and no more: past that the box scrolls instead of taking the screen.
+  expect(box?.className).toContain('max-h-[calc(10lh')
+
+  type(container, '[data-field="other"]', 'Partner integrations,\nand the warehouse team')
+  expect(container.querySelector('[data-option="__other"]')?.hasAttribute('data-selected')).toBe(true)
 })
 
 test('before the first round, the page waits', async () => {

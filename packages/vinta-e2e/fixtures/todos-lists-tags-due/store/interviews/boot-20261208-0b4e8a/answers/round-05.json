@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "round": 5,
+  "interview": "boot-20261208-0b4e8a",
+  "answers": [
+    {
+      "decision_id": "W1",
+      "status": "answered",
+      "values": [
+        "copy"
+      ]
+    },
+    {
+      "decision_id": "W2",
+      "status": "answered",
+      "values": [
+        "no"
+      ]
+    },
+    {
+      "decision_id": "W3",
+      "status": "answered",
+      "values": [
+        "yes"
+      ]
+    },
+    {
+      "decision_id": "W4",
+      "status": "answered",
+      "values": [
+        "3"
+      ]
+    },
+    {
+      "decision_id": "M1",
+      "status": "answered",
+      "values": [
+        "typecheck",
+        "test"
+      ]
+    },
+    {
+      "decision_id": "M2",
+      "status": "answered",
+      "values": [
+        "scoped"
+      ]
+    },
+    {
+      "decision_id": "M3",
+      "status": "answered",
+      "values": [
+        "none"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:07:41.296Z"
+}

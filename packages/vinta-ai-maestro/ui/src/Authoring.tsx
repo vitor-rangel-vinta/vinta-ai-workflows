@@ -7,7 +7,11 @@
  * session: its rounds inline (§20's own form, pointed at the session's mount),
  * its transcript with a box to talk to the agent, Stop / Retry / Discard, the
  * files a turn wrote outside its scope, and the spec once it is done — with
- * **Generate plan**, which starts a `plan-feature` session on it. A plan
+ * **Generate plan**, which starts a `plan-feature` session on it. On a window
+ * wide enough for two columns the page is the window's height: the session's
+ * panels scroll in one column and the agent's conversation in the other. On a
+ * narrower one the conversation is collapsed behind a button fixed to the
+ * window, and opens as a sheet over the page's right edge. A plan
  * session hands over to its plan's review page when the plan is written.
  *
  * §23: a project with the plan-architecture skill also gets **Plan
@@ -24,6 +28,7 @@
  * words to the session and shows what the agent left; maestro checks it
  * (`src/authoring/claims.ts`).
  */
+import { MessageSquareTextIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   PageHeader,
@@ -33,12 +38,13 @@ import {
   PageHeaderTitle,
 } from 'vinta-design-system/layout'
 import type { ThemePreference } from 'vinta-design-system/lib/theme'
-import { cn } from 'vinta-design-system/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from 'vinta-design-system/ui/alert'
 import { Button } from 'vinta-design-system/ui/button'
 import { Checkbox } from 'vinta-design-system/ui/checkbox'
 import { NativeSelect, NativeSelectOption } from 'vinta-design-system/ui/native-select'
 import { Field, FieldDescription, FieldLabel } from 'vinta-design-system/ui/field'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from 'vinta-design-system/ui/sheet'
+import { Spinner } from 'vinta-design-system/ui/spinner'
 import { Textarea } from 'vinta-design-system/ui/textarea'
 import type { PrototypeReference, PrototypeView } from '../../src/authoring/prototype-wire.ts'
 import {
@@ -59,7 +65,7 @@ import { EmptyNote, ErrorNote, Panel } from './Panel.tsx'
 import type { Tone } from './status.ts'
 import { useThemePreference } from './theme.tsx'
 import { SharePanel } from './Share.tsx'
-import { useMedia, useStickyFill } from './sticky-fill.ts'
+import { useMedia } from './media.ts'
 import { Transcript } from './Transcript.tsx'
 
 const STATUS: Readonly<Record<AuthoringStatus, { readonly tone: Tone; readonly label: string }>> = {
@@ -78,11 +84,12 @@ const STATUS: Readonly<Record<AuthoringStatus, { readonly tone: Tone; readonly l
 const LIVE: ReadonlySet<AuthoringStatus> = new Set(['starting', 'working'])
 const FINAL: ReadonlySet<AuthoringStatus> = new Set(['done', 'failed', 'cancelled'])
 
-/** Tailwind's `xl`, where the session's columns sit side by side. */
-const SIDE_BY_SIDE = '(min-width: 80rem)'
-
-/** Room left under the agent's sticky column, as the grid's gap leaves above it. */
-const CHAT_GAP = 20
+/**
+ * Tailwind's `lg`, where the session's columns sit side by side. `app.css`
+ * makes the page the window's height from the same width, and the two must
+ * agree: the columns scroll on their own only inside a page that does not.
+ */
+const SIDE_BY_SIDE = '(min-width: 64rem)'
 
 /** What a stall's fixed reasons mean, for a person. Anything else is the agent's own line. */
 const REASONS: Readonly<Record<string, string>> = {
@@ -238,7 +245,7 @@ const PROTOTYPE_SETUP: Readonly<Record<string, ReactNode>> = {
 const refusalText = (error: unknown): string =>
   error instanceof AuthoringRefused ? (REFUSALS[error.code] ?? `The daemon refused it (${error.code}).`) : 'The daemon could not be reached.'
 
-function StatusChip({ status }: { readonly status: AuthoringStatus }) {
+export function StatusChip({ status }: { readonly status: AuthoringStatus }) {
   const { tone, label } = STATUS[status]
   return (
     <span data-session-status={status}>
@@ -267,7 +274,7 @@ const reviewOf = (session: AuthoringRecord): Reviewing | null => {
   return { id, noun: 'plan', href: `#/plans/${encodeURIComponent(id)}` }
 }
 
-const titleOf = (session: AuthoringRecord): string => {
+export const titleOf = (session: AuthoringRecord): string => {
   const line = session.prompt.split('\n').find((text) => text.trim() !== '')?.trim()
   if (line === undefined) {
     if (session.skill === 'build-prototype' && session.inputs.spec !== undefined) {
@@ -498,12 +505,23 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
   const [notice, setNotice] = useState<string | null>(null)
   const [prototype, setPrototype] = useState<PrototypeView | null>(null)
   const [index, setIndex] = useState<AuthoringIndex | null>(null)
-  const [roundOpen, setRoundOpen] = useState(false)
   const interview = useMemo(() => authoring.interview(sessionId), [authoring, sessionId])
-  // Beside the interview, the agent's conversation stays in view however far
-  // down a long round the page is scrolled (`sticky-fill.ts`).
-  const stickyChat = useMedia(SIDE_BY_SIDE) && !roundOpen
-  const chatRef = useStickyFill<HTMLDivElement>(stickyChat, CHAT_GAP)
+  // jsdom has no `matchMedia` and counts as wide, as the coordinator's dock does.
+  const sideBySide = useMedia(SIDE_BY_SIDE, true)
+  const [chatOpen, setChatOpen] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  // Here rather than in the composer: closing the sheet unmounts it, and a
+  // half-written message must still be there when it opens again.
+  const [message, setMessage] = useState('')
+  // How many entries the person has had in front of them, so the button of a
+  // collapsed conversation can say there is more. Null until the first load:
+  // what was said before the page opened is not news.
+  const [read, setRead] = useState<number | null>(null)
+  const entryCount = detail?.transcript.length ?? null
+  const chatVisible = sideBySide || chatOpen
+  useEffect(() => {
+    if (entryCount !== null && (chatVisible || read === null)) setRead(entryCount)
+  }, [entryCount, chatVisible, read])
 
   const load = useCallback(async () => {
     try {
@@ -578,6 +596,7 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
   }
 
   const { session, transcript } = detail
+  const unseen = read !== null && transcript.length !== read
   const live = LIVE.has(session.status)
   const closed = FINAL.has(session.status)
   const spec =
@@ -612,7 +631,13 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
   const interviewed = !(session.review !== null && session.inputs.spec === undefined)
 
   return (
-    <section className="authoring-session flex flex-col gap-5" data-view="authoring-session" data-session={session.id}>
+    // `authoring-session` is the stylesheet's hook: it is what makes the shell
+    // around this view the window's height, which the columns below fill.
+    <section
+      className="authoring-session flex flex-col gap-5 lg:min-h-0 lg:flex-1"
+      data-view="authoring-session"
+      data-session={session.id}
+    >
       <PageHeader>
         <PageHeaderHeading>
           <PageHeaderTitle>{titleOf(session)}</PageHeaderTitle>
@@ -707,14 +732,24 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
         </Alert>
       )}
 
-      {/* Side by side, except while a round is open: the interview's own rail,
-          decision and question columns need the page's width, and beside the
-          transcript its option cards wrapped a word to a line. */}
+      {/* Two columns, each the height the window has left and each its own
+          scroller, so the conversation is never a scrolling box inside a
+          scrolling page. The agent stays beside the interview through a round
+          too: a person answering wants to see what it is doing, not to go and
+          find it under the form. Narrower than `lg` there is one column and
+          the page scrolls; the conversation is the sheet below. */}
       <div
-        className={cn('grid gap-5', !roundOpen && 'xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]')}
-        data-authoring-layout={roundOpen ? 'stacked' : 'split'}
+        className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]"
+        data-authoring-layout={sideBySide ? 'split' : 'single'}
       >
-        <div className="flex min-w-0 flex-col gap-5">
+        {/* A size container, so the interview's rail can be as tall as this
+            column (`100cqh`), and `--interview-top` says the rail sticks to
+            the column's top, not under the page's top bar. The padding keeps
+            the panels' shadows and focus rings inside the scroller's clip. */}
+        <div
+          className="flex min-w-0 flex-col gap-5 lg:-m-1 lg:overflow-y-auto lg:p-1 lg:[--interview-top:0px] lg:[container-type:size]"
+          data-authoring-panels
+        >
           {spec !== undefined && <SpecPanel authoring={authoring} sessionId={session.id} path={spec} />}
           {spec !== undefined && (
             <NextFromSpec
@@ -763,57 +798,118 @@ export function AuthoringView({ authoring, sessionId }: { readonly authoring: Au
           )}
           {interviewed && (
             // No padding at the sides or the bottom: the round's action bar
-            // spans the panel, edge to edge, and closes it.
-            <Panel title="Interview" className="pb-0" contentClassName="px-0" data-authoring-interview>
-              <HostedInterview client={interview} onRoundOpen={setRoundOpen} working={live} />
+            // spans the panel, edge to edge, and closes it. The panel takes
+            // what is left of the column, so a short decision still has the
+            // bar at the column's bottom.
+            <Panel title="Interview" className="grow pb-0" contentClassName="grow px-0" data-authoring-interview>
+              <HostedInterview client={interview} working={live} />
             </Panel>
           )}
         </div>
-        {/* Sticks under the top bar, at the grid's gap, and grows to the
-            window's height as the page scrolls; its rows scroll inside it. */}
-        <div
-          ref={chatRef}
-          className={cn('min-w-0', stickyChat && 'sticky top-[calc(3rem+1.25rem)] self-start')}
-          data-authoring-chat={stickyChat ? 'sticky' : 'flow'}
-        >
-          <Transcript
-            entries={transcript}
-            title="Agent"
-            className="min-w-0"
-            fill={stickyChat}
-            data-authoring-transcript
-            empty={live ? null : 'Nothing said yet.'}
-            composer={
-              <Composer
-                disabled={closed}
-                onSend={(text) => act(() => authoring.message(session.id, text))}
-                working={live}
-                {...(session.prototype === null ? {} : { placeholder: 'Joins the prototype conversation, with no references.' })}
-              />
-            }
-          />
-        </div>
+        {sideBySide && (
+          <div className="min-h-0 min-w-0" data-authoring-chat="side">
+            {chat('min-w-0')}
+          </div>
+        )}
       </div>
+      {/* Too narrow for a second column, the conversation does not go under
+          the page, where it was a long way down and a scroller inside the
+          page's. It is collapsed, and one button fixed to the window opens it
+          over the right edge. It clears the round's action bar, which is fixed
+          to the same edge and publishes how tall it wrapped. */}
+      {!sideBySide && !chatOpen && (
+        <Button
+          ref={opener}
+          type="button"
+          className="fixed right-4 bottom-[calc(var(--interview-bar,0px)+1rem)] z-30 rounded-full shadow-lg"
+          data-action="open-agent"
+          aria-haspopup="dialog"
+          aria-label={unseen ? 'Open the agent’s conversation: it has new messages' : 'Open the agent’s conversation'}
+          onClick={() => setChatOpen(true)}
+        >
+          {live ? <Spinner aria-hidden="true" /> : <MessageSquareTextIcon aria-hidden="true" />}
+          Agent
+          {unseen && <span aria-hidden="true" className="size-2 rounded-full bg-tone-attention" data-unseen />}
+        </Button>
+      )}
+      {!sideBySide && (
+        <Sheet open={chatOpen} modal={false} onOpenChange={setChatOpen}>
+          <SheetContent
+            side="right"
+            className="w-full gap-0 overflow-hidden p-0 sm:max-w-xl"
+            data-authoring-chat="sheet"
+            // Not modal, as the coordinator's sheet is not: on a window with
+            // room beside it the page stays usable, and answering a decision
+            // must not close the conversation that was opened to answer it.
+            onInteractOutside={(event) => event.preventDefault()}
+            // The button left the page while the sheet was open, so there is
+            // nothing for the dialog to hand focus back to: it would fall to
+            // the document, and a keyboard would start again from the top.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              opener.current?.focus()
+            }}
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>Agent</SheetTitle>
+              <SheetDescription>The agent’s conversation in this session, and a box to message it.</SheetDescription>
+            </SheetHeader>
+            <div className="flex min-h-0 flex-1 flex-col">
+              {/* The sheet's close button has the top-right corner, where the
+                  panel's header puts its controls; the header gives it up. */}
+              {chat('h-full rounded-none border-0 shadow-none [&_[data-slot=card-header]]:pr-12')}
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
     </section>
   )
+
+  /** The conversation, filling whatever holds it: the column, or the sheet. */
+  function chat(className: string): ReactNode {
+    return (
+      <Transcript
+        entries={transcript}
+        title="Agent"
+        className={className}
+        fill
+        data-authoring-transcript
+        empty={live ? null : 'Nothing said yet.'}
+        composer={
+          <Composer
+            text={message}
+            onText={setMessage}
+            disabled={closed}
+            onSend={(text) => act(() => authoring.message(session.id, text))}
+            working={live}
+            {...(session.prototype === null ? {} : { placeholder: 'Joins the prototype conversation, with no references.' })}
+          />
+        }
+      />
+    )
+  }
 }
 
 function Composer({
+  text,
+  onText,
   disabled,
   working,
   onSend,
   placeholder,
 }: {
+  /** What is typed so far, kept by the page so it outlives this box. */
+  readonly text: string
+  readonly onText: (text: string) => void
   readonly disabled: boolean
   readonly working: boolean
   readonly onSend: (text: string) => Promise<void>
   readonly placeholder?: string
 }) {
-  const [text, setText] = useState('')
   const send = async (): Promise<void> => {
     if (text.trim() === '' || disabled) return
     const sent = text
-    setText('')
+    onText('')
     await onSend(sent)
   }
   return (
@@ -837,11 +933,12 @@ function Composer({
           placeholder={disabled ? 'This session is closed.' : (placeholder ?? 'Tell the agent something — it arrives as from you.')}
           disabled={disabled}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => onText(event.target.value)}
           onKeyDown={(event) => {
+            // Through the form, so the transcript around it hears the submit.
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault()
-              void send()
+              event.currentTarget.form?.requestSubmit()
             }
           }}
         />

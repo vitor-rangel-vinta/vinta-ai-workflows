@@ -31,3 +31,21 @@ describe('--coordinator-authority', () => {
     expect(typo.errors.join('\n')).toContain('--coordinator-authority must be one of standard, full')
   })
 })
+
+describe('--decide-after', () => {
+  it('is the default unless given, is off on `off` or 0, carries to the job, and refuses a typo', () => {
+    expect(toRunPolicy({}, io())?.decideAfterMs).toBeUndefined()
+    expect(toRunPolicy({ 'decide-after': '1h' }, io())?.decideAfterMs).toBe(60 * 60 * 1000)
+    expect(toRunPolicy({ 'decide-after': '45' }, io())?.decideAfterMs).toBe(45 * 60 * 1000)
+    expect(toRunPolicy({ 'decide-after': 'off' }, io())?.decideAfterMs).toBeNull()
+    expect(toRunPolicy({ 'decide-after': '0' }, io())?.decideAfterMs).toBeNull()
+
+    const policy = toRunPolicy({ 'decide-after': '2h' }, io())
+    const args = jobArgs({ kind: 'resume', runId: 'r' }, { repoPath: '/repo' } as never, policy as NonNullable<typeof policy>, {})
+    expect(args.slice(args.indexOf('--decide-after'), args.indexOf('--decide-after') + 2)).toEqual(['--decide-after', '2h'])
+
+    const typo = io()
+    expect(toRunPolicy({ 'decide-after': 'soon' }, typo)).toBeNull()
+    expect(typo.errors.join('\n')).toContain('--decide-after must be')
+  })
+})

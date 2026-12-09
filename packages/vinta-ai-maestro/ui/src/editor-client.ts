@@ -48,8 +48,9 @@ export interface WorkflowClient {
    * `POST /api/runs` for this workflow: the `ui` launches it as a job with its
    * own flags (§4) and answers with the new run's id once the job reports the
    * run started. A refusal is a `WorkflowRefused` carrying the daemon's code.
+   * `decideAfter` is this run's `--decide-after`, over the `ui`'s own.
    */
-  readonly start: (id: string) => Promise<string>
+  readonly start: (id: string, options?: { readonly decideAfter?: string }) => Promise<string>
 }
 
 export function createWorkflowClient(origin: string, token: string): WorkflowClient {
@@ -79,11 +80,14 @@ export function createWorkflowClient(origin: string, token: string): WorkflowCli
       }
     },
 
-    async start(id) {
+    async start(id, options = {}) {
       const response = await fetch(`${origin}/api/runs`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ workflow: id }),
+        body: JSON.stringify({
+          workflow: id,
+          ...(options.decideAfter === undefined ? {} : { decide_after: options.decideAfter }),
+        }),
       })
       if (!response.ok) throw await refusal(response)
       const parsed = StartRunResponseSchema.safeParse(await response.json())

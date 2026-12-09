@@ -134,16 +134,22 @@ describe('the coordinator’s amendment policy', () => {
     })).toEqual(['gates.unit.tuning'])
   })
 
-  it('refuses every change to what the plan builds', () => {
+  /**
+   * A decision the coordinator takes may need the plan to match it — another
+   * phase's file in a touch list, a brief that names the choice, a phase split.
+   * A person reviews all of it before it merges.
+   */
+  it('lets the coordinator reshape the plan to match a code decision', () => {
     expect(allowed((draft) => {
       draft.nodes.push({ id: 'p4', name: 'Extra', prompt_ref: 'plan.md#p4' })
-    })).toContain('nodes.p4')
-    expect(allowed((draft) => {
-      draft.nodes[1].depends_on = []
-    })).toContain('nodes.p2')
+    })).toEqual([])
     expect(allowed((draft) => {
       draft.nodes[0].prompt_ref = 'plan.md#other'
-    })).toEqual(['nodes.p1.prompt_ref'])
+      draft.nodes[0].name = 'Schema and loader'
+    })).toEqual([])
+  })
+
+  it('refuses every change to the plan’s frame', () => {
     // Releasing a soak-gated phase by deleting its condition is the operator's.
     expect(allowed((draft) => {
       delete draft.nodes[2].deferred
@@ -272,16 +278,73 @@ describe('what wakes the coordinator', () => {
       triggersFrom(journal.events(RUN), Number.MAX_SAFE_INTEGER, { now: t0 + ms, phaseThresholdMs: 10 * HOUR })
 
     // The agent's at once; the wave's only once it has waited.
-    expect(at(1000)).toEqual([expect.objectContaining({ kind: 'question_waiting', nodeId: 'p2', questionKind: 'agent' })])
+    const first = at(1000)
+    expect(first).toEqual([expect.objectContaining({ kind: 'question_waiting', nodeId: 'p2', questionKind: 'agent' })])
+    // A question about the code is the coordinator's, even one the spec leaves open.
+    expect(describeTriggers(first)).toContain('even one the spec leaves open')
+    expect(describeTriggers(first)).toContain('acts outside the repository')
     const later = at(31 * 60 * 1000)
-    expect(later.map((trigger) => trigger.nodeId).sort()).toEqual(['p1', 'p2'])
+    expect(later.filter((trigger) => trigger.kind === 'question_waiting').map((trigger) => trigger.nodeId).sort()).toEqual([
+      'p1',
+      'p2',
+    ])
     expect(describeTriggers(later)).toContain('wave:p1:3')
-    expect(describeTriggers(later)).toContain('a person\u2019s: leave it')
 
     // Answered: no longer news.
     journal.append({ runId: RUN, nodeId: 'p1', type: 'human_answered', payload: { effect_id: 'wave:p1:3', answer: 'retry' } })
     journal.append({ runId: RUN, nodeId: 'p1', type: 'node_status', payload: { status: 'running' } })
-    expect(at(31 * 60 * 1000).map((trigger) => trigger.nodeId)).toEqual(['p2'])
+    expect(at(31 * 60 * 1000).map((trigger) => trigger.nodeId)).toEqual(['p2', 'p2'])
+  })
+
+  /**
+   * A question left to a person who never answers parked a phase until
+   * morning, and an unattended e2e until it failed. Past `--decide-after` the
+   * coordinator is woken to decide it: a person reviews the result on the
+   * plan's pull request either way.
+   */
+  it('wakes the coordinator to decide an agent’s question nobody answered in time', () => {
+    const journal = journalWith(workflowOf())
+    journal.append({ runId: RUN, nodeId: 'p2', type: 'node_status', payload: { status: 'awaiting_human' } })
+    journal.append({
+      runId: RUN,
+      nodeId: 'p2',
+      type: 'human_question',
+      payload: { question: 'The agent stopped to ask for a decision.', kind: 'agent', effect_id: 'agent-question:p2:1' },
+    })
+    journal.append({
+      runId: RUN,
+      nodeId: 'p2',
+      type: 'question_deferred',
+      payload: { effect_id: 'agent-question:p2:1', by: 'coordinator', reason: 'the spec leaves it open' },
+    })
+    // After the writes: a question stamped a millisecond after `t0` would be
+    // a millisecond short of the wait at the boundary this test checks.
+    const t0 = Date.now()
+    const at = (ms: number, decideAfterMs?: number | null) =>
+      triggersFrom(journal.events(RUN), Number.MAX_SAFE_INTEGER, {
+        now: t0 + ms,
+        phaseThresholdMs: 10 * HOUR,
+        ...(decideAfterMs === undefined ? {} : { decideAfterMs }),
+      }).filter((trigger) => trigger.kind === 'question_overdue')
+
+    expect(at(29 * 60 * 1000)).toEqual([])
+    const overdue = at(30 * 60 * 1000)
+    expect(overdue).toEqual([
+      expect.objectContaining({ kind: 'question_overdue', nodeId: 'p2', effectId: 'agent-question:p2:1' }),
+    ])
+    expect(describeTriggers(overdue)).toContain('Decide it now')
+    expect(describeTriggers(overdue)).toContain('do not leave it to a person again')
+    // `--decide-after` sets the wait; `off` never wakes it.
+    expect(at(10 * 60 * 1000, 5 * 60 * 1000)).toHaveLength(1)
+    expect(at(10 * HOUR, null)).toEqual([])
+
+    journal.append({
+      runId: RUN,
+      nodeId: 'p2',
+      type: 'human_answered',
+      payload: { effect_id: 'agent-question:p2:1', answer: null, by: 'coordinator' },
+    })
+    expect(at(HOUR)).toEqual([])
   })
 
   it('wakes for a long capacity wait once, however often the status repeats', () => {

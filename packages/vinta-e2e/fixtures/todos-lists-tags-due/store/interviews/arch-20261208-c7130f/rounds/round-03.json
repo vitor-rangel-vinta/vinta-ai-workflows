@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "round": 3,
+  "interview": { "slug": "arch-20261208-c7130f", "title": "Todos with lists, tags and due dates — architecture", "skill": "plan-architecture" },
+  "intro": "Round 3 of 3 (then a read-back): **migration, deployment, time and logging**. Round 2 is settled as you answered:\n\n- **D5:** `tags` table (case-insensitive unique name, first spelling kept) plus `todo_tags` join.\n- **D6:** `due_date` as `YYYY-MM-DD` text, `done` as 0/1, creation order by integer `id`.\n- **D7:** fetchers to `lists.actions` and `todos.actions`, loaders revalidate; after deleting the open list the first remaining list opens, or first-run when none is left.\n- **D8:** `PRAGMA foreign_keys = ON`, `ON DELETE CASCADE`, one transaction per multi-row action.\n\nSettled by the spec, not asked: **permissions and tenancy** (single user, no login, no tenant scoping, `CLAUDE.md`), **performance** (a list stays at a few hundred todos, no paging; default for spec open question 2, so the schema indexes `todos(list_id)` and `todo_tags(tag_id)` and nothing more), and **concurrency** (the later save wins, no conflict message). The data holds task titles the person types; the app treats them as ordinary content, but decision D11 keeps them out of logs anyway.",
+  "groups": [
+    {
+      "id": "E",
+      "title": "Migration, deployment and operations",
+      "decisions": [
+        {
+          "id": "D9",
+          "title": "How are the tables created and changed over time?",
+          "short": "Migrations",
+          "why": "The spec says the data file is created automatically on first use, and its risks promise a versioned table setup that is safe to run twice and can be rolled back.",
+          "context": "Spec §4.2: *\"Data file missing or empty: created automatically when first needed.\"* Spec §7: *\"the plan includes a versioned table setup that is safe to run twice and can be rolled back.\"* There is no migration tool in the project and no database today. Round 1 (D2) put the schema in a foundation phase owned by `connection.server.ts`; later phases must not each write migrations.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "user-version-sql",
+                "label": "Numbered SQL files, tracked by PRAGMA user_version",
+                "description": "`app/db/migrations/0001_init.up.sql` with a matching `.down.sql`. On first connection, `connection.server.ts` applies every file above the file's `user_version`, each in a transaction, so a second run does nothing. A `npm run db:migrate -- --down` script and a dry-run flag that lists the steps without applying them.",
+                "consequences": "One migration (`0001`) holds the whole schema, so the parallel phases never add one. Later changes are a new numbered pair, so ordering is explicit. The down script is a one-way door in practice only for the data itself, since dropping tables deletes todos; it is never called on startup. Adds a small runner (about a page) and one npm script.",
+                "recommended": true
+              },
+              {
+                "value": "create-if-missing",
+                "label": "CREATE TABLE IF NOT EXISTS on startup",
+                "description": "Run idempotent `CREATE TABLE IF NOT EXISTS` statements when the connection opens.",
+                "consequences": "Simplest and safe to run twice, but there is no version, no rollback and no path to alter a table later, which the spec's risk section asked for."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "D10",
+          "title": "Where is the data file, and what does the container do with it?",
+          "short": "File and container",
+          "why": "The file is the only copy; the spec says the plan names its location and that one setting can point the image at a mounted folder.",
+          "context": "Spec §7: the file location is changeable with one setting so the image can point it at a mounted folder; the deploy target is undecided; `Dockerfile` must keep working with `npm ci` and `npm run build`. `CLAUDE.md`: *Environment Variables: None*, and `.env` is gitignored.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "env-path",
+                "label": "TODOS_DB_PATH, default data/todos.db",
+                "description": "Read `TODOS_DB_PATH` (the one setting), defaulting to `data/todos.db` under the working directory. Create the folder on first use. `data/` goes in `.gitignore` and `.dockerignore`. The Dockerfile is not changed; a README or `CLAUDE.md` line documents mounting a host folder and setting the variable.",
+                "consequences": "Zero change to `npm ci` or `npm run build`. Without a mount, data is lost when the container is replaced, which the spec accepted; the docs say so. Adds the project's first environment variable, so `CLAUDE.md` (Environment Variables) is updated.",
+                "recommended": true
+              },
+              {
+                "value": "fixed-path",
+                "label": "Fixed path under the project",
+                "description": "Always use `data/todos.db`, with no setting.",
+                "consequences": "No new variable, but the container can only keep data by mounting over `/app/data`, and the spec's one-setting mitigation is not met."
+              }
+            ],
+            "allow_other": true
+          }
+        },
+        {
+          "id": "D11",
+          "title": "How is \"today\" decided for the overdue rule, and what does the server log?",
+          "short": "Today and logging",
+          "why": "Overdue depends on the server's date; the container usually runs in UTC. Logging decides whether todo titles can leak into server output.",
+          "context": "Spec: *\"'Today' is the date on the machine running the server\"*, and open question 3 defaults to the server's date being the person's date, one browser on one machine. D4 made the overdue rule a pure function that takes `today` as an argument. Org rule: never log content values; use opaque ids.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "server-local-ids-only",
+                "label": "Server local date; log ids and error names only",
+                "description": "The loader computes `today` from the server's local date as `YYYY-MM-DD` and passes it to `overdue`. Server logs carry the operation, a list or todo id and the error name; never a title, list name or tag. In a container, the person sets `TZ` if the host's zone differs from UTC.",
+                "consequences": "Matches the spec literally and needs no setting by default. The plan notes that a UTC container can show overdue a few hours early or late for the person; that is spec open question 3, left at its default. Tests pass a fixed `today`.",
+                "recommended": true
+              },
+              {
+                "value": "browser-date",
+                "label": "Browser's date sent with the request",
+                "description": "Send the browser's local date as a search parameter and compute overdue from it.",
+                "consequences": "Right in any time zone, but it contradicts the spec's \"server machine date\", puts the date in the URL that the spec keeps for list, filter and sort, and makes a bookmark show a stale day."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    }
+  ]
+}

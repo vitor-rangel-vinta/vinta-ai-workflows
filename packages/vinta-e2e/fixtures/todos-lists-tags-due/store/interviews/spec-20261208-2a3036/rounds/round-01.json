@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": {
+    "slug": "spec-20261208-2a3036",
+    "title": "Todos with lists, tags and due dates — spec interview",
+    "skill": "create-spec"
+  },
+  "kind": "questions",
+  "intro": "**What I read.** I looked for anything the project already does for lists, tags, due dates or stored data: the route table (`app/routes.ts:3` declares one index route), the home route (`app/routes/home.tsx:11` renders the template's welcome screen), the root layout (`app/root.tsx`), `app/lib/`, and the project instructions (`CLAUDE.md` / `AGENTS.md`: *\"No persistent storage exists yet\"*, *\"no database\"*, single-tenant). **Nothing in the project does any of this today**, so there is no \"extend or build beside\" decision (group X is empty).\n\n**This round** covers the problem (A) and the main journeys (C). The rules for state, edge cases, idempotency and acceptance come in round 2, once these answers show which journeys exist.",
+  "groups": [
+    {
+      "id": "A",
+      "title": "Problem and audience",
+      "decisions": [
+        {
+          "id": "A1",
+          "title": "What is this app for, and who uses it?",
+          "short": "Purpose",
+          "why": "The purpose decides whether success is \"I use it daily\" or \"it demonstrates a pattern\", which changes how much polish and hardening the spec asks for.",
+          "context": "Your request: *\"A local TODOs app with lists, tags and due dates … Single user, no login.\"* The project instructions describe it as *\"run locally by one developer\"*, with no deploy target decided.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "personal-use",
+                "label": "My own daily task tracking",
+                "description": "You run it locally and use it to track real work.",
+                "consequences": "Data loss and everyday speed matter; the SQLite file is something you would back up.",
+                "recommended": true
+              },
+              {
+                "value": "reference-app",
+                "label": "Reference or demo app",
+                "description": "It exists to show a pattern (loaders and actions over SQLite, accessible controls) to others.",
+                "consequences": "Clarity and test coverage matter more than data durability; seed data is welcome."
+              },
+              {
+                "value": "toolchain-testbed",
+                "label": "Test bed for the AI toolchain",
+                "description": "The app is a vehicle for exercising specs, plans and end-to-end checks.",
+                "consequences": "The exact accessible names in your request become the contract that end-to-end tests rely on."
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "Something else, in a sentence"
+          }
+        },
+        {
+          "id": "A2",
+          "title": "What do you use today instead of this app?",
+          "short": "Today's workaround",
+          "why": "No current pain means no demand to validate; the workaround names what this must beat.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "notes-or-paper",
+                "label": "Notes app or paper",
+                "description": "Free-form lists with no due dates or filtering.",
+                "consequences": "Success is about adding structure (tags, due dates, overdue) with little extra effort."
+              },
+              {
+                "value": "other-todo-app",
+                "label": "Another todo app",
+                "description": "A hosted or desktop todo tool.",
+                "consequences": "Success is about what that tool lacks; I would ask what in the next round."
+              },
+              {
+                "value": "nothing",
+                "label": "Nothing yet",
+                "description": "No current workaround.",
+                "consequences": "There is no pain to measure; the spec's Objectives become a definition of done."
+              }
+            ],
+            "allow_other": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "title": "Journeys and entry points",
+      "decisions": [
+        {
+          "id": "C1",
+          "title": "When the app opens and no list exists yet, what does the person see?",
+          "short": "First-run state",
+          "why": "Every journey starts here; a blank screen with no list leaves the todo form with nowhere to put a todo.",
+          "context": "The main journey as I understand your request:\n\n```mermaid\nflowchart TD\n  A[Open the app] --> B{Any lists?}\n  B -- no --> C[First-run state]\n  B -- yes --> D[Pick a list in the sidebar]\n  C --> E[New list]\n  E --> D\n  D --> F[Add todo with title, tags, due date]\n  F --> G[Todo appears in the list]\n  G --> H[Mark done, rename or delete]\n  G --> I[Filter by tag or sort by due date]\n```\n\nToday the index route shows only the template's welcome screen (`app/routes/home.tsx:11`).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "empty-prompt",
+                "label": "Empty state asking for a first list",
+                "description": "The sidebar shows only the \"New list\" button, and the main area says to create a list to start.",
+                "consequences": "No data is created behind your back; the todo form is hidden or disabled until a list exists.",
+                "recommended": true
+              },
+              {
+                "value": "default-list",
+                "label": "A default list is created",
+                "description": "On first run a list such as \"Inbox\" is created automatically.",
+                "consequences": "The todo form always works, but the default list is data you did not create, and deleting it needs a rule."
+              },
+              {
+                "value": "sample-data",
+                "label": "Sample lists and todos",
+                "description": "First run is seeded with a few example lists, tags and todos.",
+                "consequences": "Good for a demo; you would have to delete the samples before real use."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C2",
+          "title": "Should the selected list, the tag filter and the sort order live in the page address?",
+          "short": "Shareable view state",
+          "why": "It decides whether a reload, the back button and a bookmark return to the same view.",
+          "context": "Your request says everything is read and written through loaders and actions, so the list a person is looking at has to reach the loader somehow. This app serves pages from the server (`react-router.config.ts`, `ssr: true`).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "url-state",
+                "label": "Yes, in the address",
+                "description": "Each list has its own address, and the filter and sort are in the query string.",
+                "consequences": "Reload, back and bookmarks work; the \"Filter by <tag>\" and \"Sort by due date\" controls become links or form submits that change the address.",
+                "recommended": true,
+                "tags": [
+                  {
+                    "label": "Matches loader-driven reads",
+                    "tone": "ok"
+                  }
+                ]
+              },
+              {
+                "value": "list-in-url-only",
+                "label": "Only the list in the address",
+                "description": "Filter and sort reset when the person switches list or reloads.",
+                "consequences": "Simpler address scheme, but a reload loses the filter."
+              },
+              {
+                "value": "session-state",
+                "label": "Not in the address",
+                "description": "The server or the browser remembers the last view.",
+                "consequences": "Needs extra stored state (a cookie or a settings row) and the back button does not move between views."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C3",
+          "title": "Are tags shared across all lists, or does each list have its own tags?",
+          "short": "Tag scope",
+          "why": "It decides what \"one Filter by <tag> control per tag\" lists, and whether a tag typed in one list shows up in another.",
+          "context": "Your request: the todo form has a comma-separated \"Tags\" field, and there is *\"one 'Filter by <tag>' control per tag\"*. It does not say which tags the filter controls list.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "shared-tags-list-filter",
+                "label": "One shared tag set; filter lists the tags in the open list",
+                "description": "A tag name means the same thing everywhere, and the filter controls show only tags used by todos in the list being viewed.",
+                "consequences": "The filter never offers a tag that would return nothing. One tags table shared by lists.",
+                "recommended": true
+              },
+              {
+                "value": "shared-tags-all-filter",
+                "label": "One shared tag set; filter lists every tag",
+                "description": "The filter controls show all tags that exist anywhere.",
+                "consequences": "Some filters return an empty list, and the set can grow long."
+              },
+              {
+                "value": "per-list-tags",
+                "label": "Tags belong to a list",
+                "description": "The same name typed in two lists creates two separate tags.",
+                "consequences": "Deleting a list also deletes its tags; no tag is shared across lists."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C4",
+          "title": "When two or more tags are selected as filters, which todos show?",
+          "short": "Multi-tag filter",
+          "why": "\"Filter by <tag>\" is one control per tag; the request does not say what two active controls mean.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "one-at-a-time",
+                "label": "One tag at a time",
+                "description": "Choosing a tag replaces the previous choice; choosing it again clears the filter.",
+                "consequences": "Simplest rule and address; no way to narrow by two tags.",
+                "recommended": true
+              },
+              {
+                "value": "all-tags",
+                "label": "Todos having every selected tag",
+                "description": "Each control toggles; the list narrows as more tags are selected.",
+                "consequences": "The address holds several tags, and each control needs a pressed or not-pressed state for assistive technology."
+              },
+              {
+                "value": "any-tag",
+                "label": "Todos having at least one selected tag",
+                "description": "Each control toggles; the list widens as more tags are selected.",
+                "consequences": "Same toggle state as above, with the opposite result."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C5",
+          "title": "How do due dates behave: what counts as overdue, and where do todos without a date go when sorted?",
+          "short": "Overdue and sort rules",
+          "why": "Overdue and sort are the two visible behaviours of the due date; a wrong default is seen on every screen.",
+          "context": "Your request: *\"overdue todos stand out and a list can be sorted by due date.\"* Open points I need settled: is a todo due today overdue, does a done todo still stand out, and where do undated todos sit when sorted.",
+          "input": {
+            "type": "multi",
+            "options": [
+              {
+                "value": "overdue-before-today",
+                "label": "Overdue means the due date is before today",
+                "description": "A todo due today is not overdue until tomorrow. \"Today\" is the date on the server.",
+                "consequences": "A date-only rule with no time zones or times of day.",
+                "tags": [
+                  {
+                    "label": "Suggested default",
+                    "tone": "ok"
+                  }
+                ]
+              },
+              {
+                "value": "done-not-overdue",
+                "label": "A done todo never stands out as overdue",
+                "description": "Marking it done removes the overdue look, and it keeps its due date.",
+                "consequences": "The overdue check needs the done state as well as the date.",
+                "tags": [
+                  {
+                    "label": "Suggested default",
+                    "tone": "ok"
+                  }
+                ]
+              },
+              {
+                "value": "undated-last",
+                "label": "Sorting puts earliest first, and todos without a date last",
+                "description": "Sort by due date is ascending; undated todos go to the end of the list.",
+                "consequences": "A fixed direction; there is no descending toggle in v1.",
+                "tags": [
+                  {
+                    "label": "Suggested default",
+                    "tone": "ok"
+                  }
+                ]
+              },
+              {
+                "value": "sort-toggle",
+                "label": "\"Sort by due date\" is a toggle",
+                "description": "It switches between the creation order and due-date order, and says which is active.",
+                "consequences": "The control carries an on or off state for assistive technology; otherwise it would be a one-way action."
+              }
+            ],
+            "allow_other": true,
+            "other_placeholder": "A different rule"
+          }
+        },
+        {
+          "id": "C6",
+          "title": "What happens to the todos when a list is deleted?",
+          "short": "Deleting a list",
+          "why": "A list holds many todos; deleting it is the largest data loss in the app.",
+          "context": "Your request lists create, rename and delete for lists. The project instructions say there is no persistent storage yet, so there is no existing delete behaviour to match.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "confirm-then-delete",
+                "label": "Ask for confirmation, then delete the list and its todos",
+                "description": "A confirmation names the list and the number of todos; confirming removes both for good.",
+                "consequences": "No undo; a mistake is only recoverable from a copy of the SQLite file.",
+                "recommended": true
+              },
+              {
+                "value": "soft-delete",
+                "label": "Hide it and keep the data",
+                "description": "The list disappears from the sidebar but its rows stay in the file, marked as deleted.",
+                "consequences": "Allows an undo later, but v1 has no screen to bring it back, so it is hidden data."
+              },
+              {
+                "value": "block-if-not-empty",
+                "label": "Only allow deleting an empty list",
+                "description": "A list with todos cannot be deleted until its todos are gone.",
+                "consequences": "No accidental loss, but removing a big list means deleting each todo first."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

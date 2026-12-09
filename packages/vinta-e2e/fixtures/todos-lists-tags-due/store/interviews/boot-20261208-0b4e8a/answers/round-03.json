@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "round": 3,
+  "interview": "boot-20261208-0b4e8a",
+  "answers": [
+    {
+      "decision_id": "C7",
+      "status": "answered",
+      "values": [
+        "block"
+      ]
+    },
+    {
+      "decision_id": "C9",
+      "status": "answered",
+      "values": [
+        "inferred"
+      ]
+    },
+    {
+      "decision_id": "C10",
+      "status": "answered",
+      "values": [
+        "unset"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:06:00.226Z"
+}

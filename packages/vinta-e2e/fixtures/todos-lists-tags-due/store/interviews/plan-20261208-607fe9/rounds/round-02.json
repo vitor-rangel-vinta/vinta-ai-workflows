@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": {
+    "slug": "plan-20261208-607fe9",
+    "title": "Todos with lists, tags and due dates — plan interview",
+    "skill": "plan-feature"
+  },
+  "kind": "readback",
+  "intro": "Round 1 had no questions from you, so nothing is re-asked. This is the read-back before I draft.",
+  "summary": "**Shape.** No feature flag and no flag-removal phase. Four phases in two waves: **Phase 1** (wave 1) is the storage and layout foundation; **Phases 2 lists, 3 tags, 4 due dates** (wave 2) run side by side. Three implementers, all `claude-sonnet-5-5` (Tier 2, `tier2-1`, `tier2-2`, `tier2-3`), one lane each, effort `medium`; the foundation phase runs at `high` because it fixes every shared signature and route stub.\n\n**Foundation owns the shared files (B1).** Phase 1 writes migration 0001, the connection module, `TODOS_DB_PATH`, every route stub (the only phase editing `app/routes.ts`), the whole todo path (todos store, todo actions, `TodoForm`, `TodoRow`, list view) with tag, overdue and sort seams wired to stubs, and contract tests for those seams. Waves-2 phases touch disjoint files: lists (`lists.server.ts`, list actions, `Sidebar`, lists layout), tags (`tags.server.ts`, `lib/tags.ts`, `TagFilter`), due dates (`lib/overdue.ts`, `SortToggle`).\n\n**Settled by you.** Prototype names for the extra controls (\"Edit: <title>\", \"Delete: <title>\", \"Rename list <name>\", \"Delete list <name>\", fields Title / Tags / Due date); messages \"Enter a list name.\", \"A list with that name already exists.\", \"Enter a title.\"; server-local date decides overdue, one browser on one machine; no paging (a few hundred todos); gates `typecheck`, `test` and `build`. Hypothesis: nothing overdue unnoticed for more than a day; failed if you still keep the notes file. You gave no review period, so the plan records the two-week default as an open question.\n\n**Also decided from the repo.** `node:sqlite` is built in, so no new dependency and no licence check. Lanes need no forked database: each lane's SQLite file lives under its own worktree, so the workflow has no `project` block and no `env_files` (the repo has no `.env`). Tests enter through the built route tree for every route, first-run state included.",
+  "groups": [
+    {
+      "id": "R",
+      "title": "Read-back",
+      "decisions": [
+        {
+          "id": "R1",
+          "title": "Anything I got wrong before I draft?",
+          "short": "Confirm",
+          "input": {
+            "type": "confirm",
+            "allow_other": true,
+            "options": [
+              { "value": "looks-good", "label": "Looks good", "recommended": true, "consequences": "I write the plan and its workflow, validate it, and hand it over for review." },
+              { "value": "corrections", "label": "Some corrections (I'll list)", "consequences": "Type them in the field; I apply them and ask again if needed." },
+              { "value": "more", "label": "More to clarify", "consequences": "I write another round." },
+              { "value": "rethink", "label": "Stop, rethink", "consequences": "I stop drafting until you say how to restart." }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

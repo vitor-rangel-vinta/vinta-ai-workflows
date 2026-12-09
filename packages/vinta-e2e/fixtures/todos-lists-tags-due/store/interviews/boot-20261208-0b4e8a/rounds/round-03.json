@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "round": 3,
+  "interview": {
+    "slug": "boot-20261208-0b4e8a",
+    "title": "AI-tooling setup for todos-app",
+    "skill": "vinta-bootstrap-ai-tools"
+  },
+  "intro": "Round 2 answered: no code-style tool and no linter, Vitest, code host `other` (no remote), agents open PRs, co-author trailers allowed, Docker deploy, stacked branches.\n\nThe existing-artifact round is skipped: the scan found no instruction docs, no project skills or agents, no `DESIGN.md` and no old plans, only the bootstrap skills themselves. This round covers **policies**.\n\nOne conflict to note: you chose *agents open PRs* but the repo has no remote yet. The plan-execution skills check for a remote at run time, so nothing breaks, but PRs cannot be opened until `origin` exists.",
+  "groups": [
+    {
+      "id": "C",
+      "title": "Policies",
+      "decisions": [
+        {
+          "id": "C7",
+          "title": "Should agents check the license of new dependencies?",
+          "short": "License policy",
+          "why": "Agents add dependencies on their own, and one viral license in a shipped product is a legal problem, not a code one.",
+          "context": "Direct dependencies today are React, React Router, Vite, Tailwind, Vitest and the Vinta tooling (`package.json`). The default forbidden list targets viral copyleft: `GPL-2.0-only`, `GPL-3.0-only`, `AGPL-3.0-only`, `SSPL-1.0`.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "block",
+                "label": "Block (default list)",
+                "description": "Refuse the install on a forbidden license and ask you to confirm an override.",
+                "consequences": "Writes `policies.dependency_licenses` with enforcement `block` and the four default SPDX ids; every `npm install <pkg>` by an agent is checked first.",
+                "recommended": true
+              },
+              {
+                "value": "warn",
+                "label": "Warn",
+                "description": "Proceed but flag the license in the phase report.",
+                "consequences": "Writes enforcement `warn` with the default list."
+              },
+              {
+                "value": "off",
+                "label": "Off",
+                "description": "No license check.",
+                "consequences": "No `dependency_licenses` block is written."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C9",
+          "title": "Do these test conventions match how you want tests written?",
+          "short": "Test conventions",
+          "why": "The rendered `write-unit-test` writes tests in this shape, and a house style that differs from the suite gets rewritten in review.",
+          "context": "Inferred from the only test, `app/lib/cx.test.ts`: one `describe` block with `it(...)` cases, plain `expect(...).toBe(...)` assertions, inputs built inline, no database. One test is a thin sample, so the framework default for style is just as valid.",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "inferred",
+                "label": "Match the existing test",
+                "description": "`describe`/`it` grouping per module, `expect` assertions, inline data, no DB isolation needed, tests co-located as `*.test.ts(x)` under `app/`.",
+                "consequences": "Writes `test_style: classes` (describe grouping), `data_setup: inline`, `assertion_style: plain-assert`, `db_isolation: framework-default`, plus a co-location convention.",
+                "recommended": true
+              },
+              {
+                "value": "framework-default",
+                "label": "Framework default for all four",
+                "description": "Defer to the Vitest pack.",
+                "consequences": "Writes `framework-default` for each field; no additional conventions."
+              }
+            ]
+          }
+        },
+        {
+          "id": "C10",
+          "title": "Should mechanical agent roles run on cheaper model tiers?",
+          "short": "Model tiers",
+          "why": "Unset roles run on the runtime's default model, often the most expensive one, for mechanical work.",
+          "context": "The implementer and reviewer models come from each plan itself. This sets only the merge-conflict fixer, worktree prep and PR integration. `worktree_prep` does nothing unless worktrees are enabled (asked next round).",
+          "input": {
+            "type": "single",
+            "options": [
+              {
+                "value": "defaults",
+                "label": "Use recommended defaults",
+                "description": "fixer tier 2, worktree prep tier 1, integrate tier 1.",
+                "consequences": "Writes `agent_models` with those tiers; `implement-plan` hands prep and integrate to a cheap subagent.",
+                "recommended": true
+              },
+              {
+                "value": "unset",
+                "label": "Leave unset",
+                "description": "Every spawn uses the runtime default.",
+                "consequences": "No `agent_models` block is written."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

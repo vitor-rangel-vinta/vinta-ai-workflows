@@ -17,14 +17,12 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `dev-desk-check` browser pass on the phases that change what a user sees —
   without restating the run-wide list on each of them. Additive; maestro
   validates the ids like `chores`, and the coordinator may not drop one.
-
 - **Two new foundation skills for browser QA: `dev-desk-check` (default-on for
   projects with a frontend) and `qa-review` (opt-in).** Every QA path in this package was Playwright-shaped:
   `create-qa-use-cases` generates a human checklist that nothing executes, and
   `run_options.run_e2e` defaults off because the suite is slow. These two drive
   a real browser through the app as a user, judge what renders, and produce
   evidence someone who wasn't there can trust.
-
   `dev-desk-check` is the engineer path: it takes a plan from the branch diff (vs
   the PR's real base, resolved per `project.code_host` — "no PR" and "the CLI
   failed" are different answers, and only the first falls back to the default
@@ -36,7 +34,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `vinta-derive-skills/resources/dev-desk-check-template.md`. It hand-rolls no
   browser tooling: with no browser skill or MCP in the harness it says so and
   stops.
-
   `qa-review` is the portable path for product managers and designers: the same
   walk and the same report shape with git, diffs, dev servers, service probes,
   PR edits and database access stripped out. It renders **self-contained** — no
@@ -46,12 +43,10 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   blocked); the QA use-cases doc deliberately is not, because a snapshot of a
   checklist the repo keeps updating is worse than no snapshot. From
   `vinta-derive-skills/resources/qa-review-template.md`.
-
 - **New `foundation_skills` enum entries `dev-desk-check` and `qa-review`** in
   `schemas/vinta-ai-workflows-config.v1.schema.json`. They are **independent**
   opt-ins — a project can take the engineer path alone, the review path alone,
   or both — and both render from one shared config block.
-
 - **New `skills.dev-desk-check` config block**, read by both skills. Guard rails
   are data, not prose: `environments.<name>` carries `base_url`, optional
   `api_url` / `api_health_path`, an opt-in-by-absence `frontend_start` (no key
@@ -66,14 +61,12 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   never credentials), `feature_flags`, `design_source`, `use_cases_path`,
   `report_dir` and `escalation_contact`. Absent optional blocks strip their
   region from the rendered body rather than shipping it empty.
-
   `data_sensitivity` drives evidence handling, not just writes: `client` keeps
   screenshots in the gitignored `report_dir` and off PRs and design tools;
   `phi` additionally restricts the report and the write ledger to opaque ids
   and removes the shareable-Artifact deliverable entirely, because publishing
   to hosted storage would move records outside the managed platform's access
   controls and audit logging.
-
 - **`dev-desk-check` runs per phase by default.** `plan-feature` judges each
   phase at plan time and writes a `**Desk check**: yes — <what to walk>` /
   `no — <why>` line. A phase is marked `yes` when a user can reach its change
@@ -90,41 +83,42 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   there to authorise a write. Bootstrap now recommends `dev-desk-check` by
   default for any project with a user-facing frontend. `qa-review` stays
   opt-in.
-
 - **New `skills.dev-desk-check.local_environment`** (default `local`). Names
   the declared environment that runs on the developer's machine: the only one
   where a start command is offered, and the one phase mode walks. Projects
   whose local environment is called something else (`dev`, `docker`) no longer
   lose the per-phase run. Bootstrap asks for it with the environments.
-
 - **New `run_options.dev-desk-check.per_phase`** (default `true`). Set `false`
   to keep the skill for manual runs. Plans still carry their **Desk check**
   lines, but no chore is emitted and `implement-plan`'s Step 0 question
   defaults to no.
-
 - **New `run_options.dev-desk-check` block** — `per_phase`, `screenshots`, `scope`
   (`diff` / `use-cases` / `description`), `browser`, `dry_run`. Read by both
   skills; `qa-review` ignores what has no meaning without a checkout.
-
 - **Two new `vinta-bootstrap-ai-tools` interview questions** in the **Optional
   foundation skills** group (now ten, up from eight), plus one shared block of
   config follow-ups asked once when either skill is enabled: environments,
   per-environment write policy and data sensitivity, edge proxies, backing
   services, auth account pointers, feature-flag system, design source,
   escalation contact, and per-run defaults.
-
 - **Sixteen new `vinta-derive-skills` placeholders** (`{{QA_*}}`) documented in
   its placeholder table, plus a `qa-review`-specific **portability check** run
   before the render is saved: it greps the output for relative links and
   repo-dependent commands, because a config value spliced into a block can
   break portability even when the template is clean.
-
 - **`vinta-update-project-skills` now flags `qa-review` for re-render on a
   config change**, not only on a template change. Its body inlines facts its
   holder cannot look up, so a changed `skills.dev-desk-check` makes the shipped
   copy stale; the render carries a generation date and source commit to compare
   against.
-
+- **Maestro's run coordinator decides a question nobody answers.** An
+  agent's question left to a person now waits `--decide-after` (default 30
+  minutes; `off` waits for a person as before), and then the coordinator is
+  woken to decide it. A question whose answer acts outside the repository
+  (production, real data, an account, credentials, money) still waits for a
+  person. `run` and `ui` take the flag, a resume keeps it, and the UI's
+  **Start run** confirm step sets it per run. The coordinator's answers are
+  listed on the plan's pull request, as before.
 - **Maestro pairs with phones and tablets (SPEC §25).** `vinta-ai-maestro ui
   --announce` publishes the daemon on the local network as
   `_vinta-maestro._tcp` and binds `0.0.0.0`, and `--pair` prints a pairing QR
@@ -143,11 +137,10 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   you don't trust, reach it over a tunnel that encrypts. `bonjour-service`
   and `uqr` are new runtime dependencies of `vinta-ai-maestro`. A companion
   app for iOS, iPadOS and Android is in the repo
-  (`packages/vinta-maestro-app`, not published); its Needs you inbox and
+  (`packages/vinta-ai-maestro-mobile-app`, not published); its Needs you inbox and
   notifications read `GET /api/attention`, and a notification shows what
   needs doing (the phase or feature, and the agent's question). The phone's
   own settings decide whether a locked screen shows that text.
-
 - **Maestro notifies you for everything that needs you, on every OS.** One
   attention model now decides what deserves a notification, and the OS
   channel and the browser inbox both read it, so they no longer disagree.
@@ -164,18 +157,15 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   handles, and starts announcing failed phases. Notification text is still a
   kind plus run, phase or session ids; `VINTA_AI_MAESTRO_NOTIFY_DETAIL=minimal`
   leaves the ids out.
-
 - **`vinta-ai-maestro notify --test`.** Sends one test notification and says
   what it looks like on this OS. On macOS the notifications are shown as
   "Script Editor", and stay silent until Script Editor is allowed to notify
   in System Settings; `notify --test` and `doctor` now say so.
-
 - **`vinta-ai-maestro ui` comes back on the same port.** The default port is
   now derived from the project's path, so a browser keeps its notification
   permission and inbox across restarts. A taken port moves on to the next
   few, then to an OS-assigned one. `--port 0` keeps the old behaviour, and
   `VINTA_AI_MAESTRO_UI_PORT` sets one port for every project.
-
 - **Maestro's page can be installed as an app, and its inbox hears every
   run and authoring session.** `vinta-ai-maestro ui` now serves
   `GET /api/attention` (everything waiting on you, across the project) and
@@ -188,28 +178,36 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   session, and the app icon shows the unread count. `ui` also mints a
   read-only attention token for those two routes, refused everywhere else;
   it is not printed, and only `ui --handshake-fd` hands it out.
-
 - **Maestro Desktop, a first build.** A new app (`packages/vinta-ai-maestro-desktop`,
   Tauri, not yet signed or published) that keeps your projects in one list, starts one
-  `vinta-ai-maestro ui` per open project on the Node it bundles, and opens each project's
-  page in a window of its own. "Waiting on you" lists everything that has stopped for a
+  `vinta-ai-maestro ui` per open project on the Node it bundles, and shows each project's
+  page, and its prototype viewer, in the app's one window, with the project list beside
+  it so you can switch projects from any page. The list collapses to a narrow rail that
+  still switches projects. "Waiting on you" lists everything that has stopped for a
   person across open projects, the tray shows the count, and native notifications say
-  the project, the kind and ids (or only the kind and a count, from Settings). It reads
-  your login shell's environment, so agents' CLIs and version managers work as they do
-  in a terminal, and checks each project before opening it. Closing a project or
-  quitting leaves runs going; a closed project's runs notify by themselves.
-
+  the project, the kind and ids (or only the kind and a count). Settings turns them on or
+  off for every project at once. It reads your login shell's environment, so agents'
+  CLIs and version managers work as they do in a terminal, and checks each project
+  before opening it. Closing a project or quitting leaves runs going; a closed
+  project's runs notify by themselves.
+- **Maestro's page starts at Features.** The bar has two sections, Features and
+  Settings, each with an icon, and a line under the current one. Features lists every
+  folder under `ai-plans/`, newest first, with links to its spec and other Markdown
+  (shown on the page), its architecture and plan reviews, the plan editor, its run while
+  one is going, and the authoring sessions still working on it. **New feature** and
+  **All runs** are its actions; the runs, plans and editor lists keep their addresses.
+  The daemon log is the **Logs** tab of Settings.
 - **Set up a project from maestro's page.** A project with no foundation skills is
-  offered **Set up this project** on the New feature page, in maestro's `ui` and in
-  Maestro Desktop. An agent runs `vinta-bootstrap-ai-tools` as a hosted session: it
-  interviews you on the page, round by round, and writes `AGENTS.md`, the config,
-  `ai-tools/` and the vendor links. Before it starts, the page lists every path it may
-  write; anything else a turn changes is listed on the session's page. It needs the
-  bootstrap skills installed first. In Maestro Desktop the page installs them: it shows
-  what `vinta-ai-workflows install --copy` would write and writes only once you confirm.
-  A `ui` started from a terminal prints `npx vinta-ai-workflows install` instead, and
-  never runs it. The bootstrap skill gained a *Hosted by maestro* section.
-
+  offered **Set up this project** on the New feature page (Features' **New feature**),
+  in maestro's `ui` and in Maestro Desktop. An agent runs `vinta-bootstrap-ai-tools` as
+  a hosted session: it interviews you on the page, round by round, and writes
+  `AGENTS.md`, the config, `ai-tools/` and the vendor links. Before it starts, the page
+  lists every path it may write; anything else a turn changes is listed on the
+  session's page. It needs the bootstrap skills installed first. In Maestro Desktop the
+  page installs them: it shows what `vinta-ai-workflows install --copy` would write and
+  writes only once you confirm. A `ui` started from a terminal prints
+  `npx vinta-ai-workflows install` instead, and never runs it. The bootstrap skill
+  gained a *Hosted by maestro* section.
 - **The bootstrap interview runs in rounds, like the spec, architecture and plan
   interviews.** `vinta-bootstrap-ai-tools` now asks where to hold it (in the browser,
   through `vinta-ai-maestro interview`, or in chat; always the browser when maestro hosts
@@ -220,7 +218,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   including every file it will touch outside the AI tooling, and writes
   `.vinta-ai-workflows.yaml` only after you confirm it. The skill ships an example round
   and an example read-back.
-
 - **Maestro Desktop: WSL and remote projects.** On Windows, a folder added through
   `\\wsl.localhost\<distro>\…` runs maestro inside that distro, on a Linux runtime the
   installer carries, so its git, toolchain and agent CLIs are the distro's. A project
@@ -231,32 +228,27 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   takes the project's Linux path. Closing a WSL project that still has runs going
   warns that WSL may stop the idle distro and those runs with it, unless
   `.wslconfig` turns idle shutdown off.
-
 - **Open a project in your browser, without the token in the URL.** Maestro Desktop's
   **Open in browser** asks the project's `ui` for a one-time link (`/open/<ticket>`,
   good once and for a minute), so the address that reaches the browser and its
   history carries no token. The tab keeps the token in its own `sessionStorage`.
-
 - **Prototypes open in Maestro Desktop.** **Open prototype** on a session page now
   opens prototype-lab's viewer in a window of the app, one per project, instead of
   the browser. The app keeps a link in the app only when the project's `ui` reports
   it as the loopback server of a prototype session still going; every other link
   out of the page or the viewer still opens in the browser. The viewer's window
   gets no token and no app commands.
-
 - **The prototype viewer follows maestro's theme.** **Open prototype** and the
   agent's links into the viewer now pass the page's theme (`?theme=light`, `dark`
   or `system`), so the viewer's chrome matches maestro's in the browser and in
   Maestro Desktop. The prototype's screens keep the project's own look. This needs
   `vinta-prototype-lab` 0.6.2 or later; an older viewer ignores the parameter.
   maestro and `vinta-ai-maestro-tab` now develop against 0.6.2.
-
 - **`vinta-ai-maestro-tab`, the Maestro tab as its own package.** A project that
   prototypes now installs `vinta-prototype-lab` and `vinta-ai-maestro-tab`, a small
   React package with no native modules, instead of `vinta-ai-maestro`:
   `import { maestroTabs } from 'vinta-ai-maestro-tab'`. It is released with
   maestro, at the same version. The bootstrap and setup skills now ask for it.
-
 - **Maestro Desktop installers from every release.** The release tag that
   publishes the npm packages also builds Maestro Desktop for macOS (Apple
   silicon and Intel), Windows and Linux, at the same version, into a draft
@@ -264,7 +256,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   accounts and keys are added; until then the installers are unsigned and for
   testing. A build with updates installs one only when you choose to restart
   into it, from Settings.
-
 - **What maestro gives Maestro Desktop.** `ui --handshake-fd <n>` hands the page's URL
   and both tokens to the process that started `ui`, as one JSON line, and prints the URL
   without its token; `n` may be 1 when stdout is a pipe. `ui --notify off` turns off
@@ -275,7 +266,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a project rendered before this warns until its skills are re-rendered. A run job stays
   quiet while Maestro Desktop has its project open (`~/.vinta-ai-maestro/notifier.json`,
   pid and paths only).
-
 - **Maestro checks that every Mermaid diagram an agent writes will draw.**
   When a hosted session claims an interview round, a spec, a plan or an
   architecture is ready, maestro parses each diagram in it with the same
@@ -289,7 +279,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runtime dependency of `vinta-ai-maestro`, pinned to the exact version the
   page is built with: with a version range, a project could install a newer
   Mermaid that passes a diagram the page then fails to draw.
-
 - **`plan-architecture`, an optional step between the spec and the plan.**
   A new opt-in foundation skill (`foundation_skills.plan-architecture`;
   the bootstrap asks, and recommends it when `interview-ui` is on). It
@@ -336,7 +325,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   architecture, a section, an item or a diagram. The handover keeps its
   id under `architecture_id`, the key the file itself uses. Plan reviews
   and their handovers are unchanged.
-
 - **`commands.typecheck` in `.vinta-ai-workflows.yaml`.** The type-check
   command, for projects where it differs from `commands.build`.
   `vinta-ai-maestro` runs it for `typecheck` gates and hands it to agents as
@@ -540,12 +528,63 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Maestro sends a red wave gate on a clean merge to the conflict fixer.**
+  Before, only a merge with a conflict got a fixer. When two phases each passed
+  alone but failed together after a clean merge, the run stopped and asked you to
+  retry, skip or stop the wave. Now the fixer gets the same fix rounds a conflict
+  does, on the merged wave branch, told which gate failed and where its log is.
+  Each round is committed on the wave branch, and the wave gates run again. You
+  are asked only when the rounds run out or a round changes nothing, and the
+  question now says how many rounds were tried.
+- **Maestro's wave check runs a narrowed gate after the gates its phase
+  declares before it.** Under `gate_scope: scoped`, a merged wave re-ran in
+  full only the gates its phases had run narrowed, usually `test` alone, in an
+  integration worktree that had never built. A test suite that loads what
+  `build` writes passed in its phase's lane, where the gates run in declared
+  order, and then failed the wave and waited for a person. The wave check now
+  also runs, in the same order, every gate a phase declares before a narrowed
+  one. A phase declaring `[typecheck, build, test]` costs a build and a
+  typecheck per wave more than before.
+- **The mobile app's wordmark is no longer drawn as a button.** On iOS and
+  iPadOS 26 the Vinta AI Maestro wordmark at the top of each tab sat on a
+  Liquid Glass capsule, as a button does, though it does nothing when tapped.
+  It is now the plain wordmark.
+- **Maestro Desktop keeps long paths and messages inside their card.** A long
+  project path made the Projects table scroll sideways and pushed its Open
+  button out of view; the name and path now shorten with an ellipsis and show
+  in full on hover, and so does a long project name on a "Waiting on you" row.
+  A path, a URL or a command with no space in it now wraps inside a project
+  check line, an error message and the page heading instead of being cut off
+  at the edge.
+- **The mobile app shows a long answer in full.** A phase question with two
+  choices put them side by side on one line each, so a long choice was cut
+  with an ellipsis and could not be read. Two short choices still sit side by
+  side; otherwise each gets its own row and wraps. A long value on the right
+  of a list row, such as a daemon's address or a model id, now wraps instead
+  of squeezing the row's title, and a long tool name in a transcript leaves
+  room for what the tool ran on.
+- **Long paths, URLs and identifiers stay inside their card.** Across
+  maestro's pages, a word with no space in it, such as a file path, a URL, a
+  branch name or a class name, ran past the card, panel or message it was in,
+  and on a phone it made the whole interview page scroll sideways. Text now
+  breaks inside such a word when it has no other way to fit. A status chip or
+  an option tag that is too long for its row is cut with an ellipsis and shows
+  its full text on hover.
+- **A long path in an answer option stays inside its button.** On an agent's
+  question in maestro's page, an option whose label or description was one long
+  word with no break in it, such as a file path or an identifier, ran past the
+  option's button and over the one beside it. It now wraps inside the button.
+- **Each answer option gets its own row where there is no room for two.** The
+  options of an interview decision and of an agent's question went two to a
+  row by the window's width, so they stayed side by side and cramped in a
+  narrow column of a wide window: an interview beside its outline and chat, or
+  a question in a narrow panel. They now go two to a row only when their own
+  column is wide enough, and one to a row otherwise, as on a phone.
 - **A plan may cite any part of its architecture.** A plan session built from
   an architecture failed its check when a phase's **Architecture** line named
   a risk or a diagram, reporting an id "the architecture does not have" when it
   did. Any id the architecture defines is now accepted, and an id it does not
   define still fails.
-
 - **A second `vinta-ai-maestro ui` no longer cuts the first one's sessions
   short.** A `ui` hosts the project's authoring sessions, and on startup it
   marks every session recorded mid-turn as interrupted, on the assumption
@@ -612,6 +651,17 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as `[**New list**](prototype:?screen=list)` showed `**New list**` with its
   asterisks. Bold, italic and code inside link text now render, and the link
   still moves the viewer.
+- **The Maestro tab shows the agent working, and stays at the latest
+  message.** After a message was sent, the only sign of the agent was a status
+  line at the top of the panel, and its answer arrived whole when the turn
+  ended. The conversation now ends in an entry for the running turn, from the
+  moment the message is sent: what the agent has said so far, the tools it
+  used (`Edit prototypes/…/10-list.tsx`), and a working mark. The panel also
+  opens at the latest message and follows new ones; it used to scroll the
+  last message underneath the message box. Scrolling up to read stops the
+  following until you scroll back down or send. The live steps need both
+  packages at this release: the prototype view gained an `activity` field,
+  and an older maestro shows the working mark alone.
 - **Start run says what it is waiting for.** While the job checks the
   environment, cuts the plan branch and provisions the lanes, the plan review
   page and the editor show that, with the seconds waited, instead of a bare
@@ -633,20 +683,64 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Agent prompts carry the rule, not its history.** The implementer, fixer and
+  review prompts shed the explanations behind the rules on committing, waiting,
+  delegating, gates, resource leases and needing a human decision, and the
+  implementer's generic first two working steps, drop the instructions a capable agent
+  needs no telling (that commands run in the worktree, what a gate's exit code
+  means, to read the code first), and tighten the pull request description and
+  review-loop sections. The rules are unchanged. A
+  cold implementer prompt is about 44% smaller, a fixer's 49%, a review's 28%
+  and a continued turn's 47%.
+- **A phase's review pass starts from the brief and the code.** The review
+  chore's prompt now tells the implementer to hand the reviewer, on its first
+  pass, only the diff scope, the phase brief, the plan-level sections, the
+  decisions made so far, and the choices it made where the brief is silent
+  (one line each, settled unless the reviewer finds evidence against one). It
+  adds no account of what it built and no known weak spots. Later passes may
+  carry the round's commit and the reasons for each rejected finding. The rule
+  is in the prompt, not enforced by maestro.
+- **Implementers are told that tests exercise the source, never the built
+  app.** No test may import, serve or read the build output, so the suite
+  passes on a fresh checkout before anything is built.
+- **Maestro's run coordinator decides questions about the code.** It
+  answers an agent's question about the code at once, even one the spec
+  leaves open, instead of leaving it to a person. It may now also reshape
+  the plan to match a decision under the default authority: add or remove
+  phases, change dependency edges, and change a phase's brief, name and
+  touch list. The base branch, pipelines, chores, the plan documents and
+  checks stay off limits, and a deferred phase's condition still needs
+  `--coordinator-authority full`. Everything it decides reaches you on the
+  plan's pull request before it merges.
 - **Maestro's interview page keeps the agent's chat in view and shows
   when the agent is working.** On a New feature session (spec, prototype,
-  architecture, plan and setup), the agent's chat beside the interview now
-  sticks under the top bar. At the top of the page it is shorter, so the
-  session header shows above it. As you scroll down it grows to the
-  window's height, and it shrinks again only when you scroll back up to
-  the header. Its messages scroll inside it without trapping the page's
-  scroll. The bar with Back, Next decision and Submit round now spans the
-  interview panel edge to edge. While a round is being submitted, or the
+  architecture, plan and setup), the agent's chat is a column beside the
+  interview, and it stays there while a round is open instead of moving
+  under the form. On a window at least 1024px wide (Maestro Desktop's
+  default window included) the page is the window's height and does not
+  scroll: the interview scrolls in its column and the chat in its own. A
+  round has two columns there, the list of decisions and the decision, and
+  its questions for the agent and the note for the round sit under the
+  decision. On a narrower window the chat is collapsed instead of stacked
+  under the page: an **Agent** button fixed to the bottom corner, above the
+  bar with Submit round, opens it as a panel over the right edge, and
+  closing it leaves a half-written message where it was. The button spins
+  while the agent works and shows a dot when the agent has said something
+  since you last looked. On a very narrow window the bar's status takes a
+  row of its own rather than a column a word wide.
+  The chat opens at its newest message and follows new ones, in sessions
+  longer than the 500 entries the page loads too, and sending a message
+  takes you back to the newest. The "Something else" answer is a box that
+  starts as one line and grows with what you type, up to ten lines, then
+  scrolls. The bar with Back, Next decision and Submit round now spans the
+  interview panel edge to edge, and it is the panel's rounded bottom
+  wherever it sits: a round taller than the window no longer shows square
+  under the bar's corners. The lists of plans and of architectures keep
+  their card's rounded corners too. While a round is being submitted, or the
   agent is preparing the next one, the bar shows a progress strip and a
   spinner. The browser and Maestro Desktop show the same page. The design
   system gains a `Spinner` and an indeterminate `Progress`
   (`value={null}`).
-
 - **Every feature has its own folder under `ai-plans/`.** `create-spec`
   creates `ai-plans/<date>-<feature>/`, and the spec, the plan, the
   workflow, the reviews and the run's tracking for that feature are all
@@ -663,7 +757,6 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file. `vinta-migrate-plans-specs` now proposes moving flat files into
   their folder, with the workflow, review and tracking beside them and the
   workflow's `plan_ref` rewritten. Run it when you want the new layout.
-
 - **`create-spec`'s Open questions say when each answer is needed**:
   before planning, before implementation, or before launch.
 - **`commands.lint` is optional in `.vinta-ai-workflows.yaml`.** A project

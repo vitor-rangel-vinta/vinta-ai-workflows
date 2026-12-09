@@ -288,6 +288,15 @@ export const StartRunRequestSchema = z
     workflow: z.string().min(1).optional(),
     /** A run id from `GET /api/runs`. */
     resume: z.string().min(1).optional(),
+    /**
+     * `--decide-after` for this run, over the `ui` command's own: how long an
+     * agent's question waits for a person before the run coordinator decides
+     * it. `30m`, `90s`, `2h`, bare minutes, or `off`.
+     */
+    decide_after: z
+      .string()
+      .regex(/^(off|\d+(s|m|h)?)$/, 'A duration like 30m, 90s or 2h, or off')
+      .optional(),
   })
   .refine(
     (body) => (body.workflow === undefined) !== (body.resume === undefined),
@@ -1243,6 +1252,53 @@ export const ArchitectureSummarySchema = z.strictObject({
 
 export const ArchitectureListResponseSchema = z.strictObject({ architectures: z.array(ArchitectureSummarySchema) })
 
+// ---------------------------------------------------------------------------
+// Features — §10's Features page
+// ---------------------------------------------------------------------------
+
+/** What a feature folder's Markdown file is, by the stem `create-spec`, `plan-architecture` and `plan-feature` give it. */
+export const FEATURE_DOCUMENT_KINDS = ['spec', 'architecture', 'plan', 'other'] as const
+
+/** One Markdown file at the top of a feature's folder. */
+export const FeatureDocumentSchema = z.strictObject({
+  name: z.string(),
+  /** Repo-relative, forward slashes. */
+  path: z.string(),
+  kind: z.enum(FEATURE_DOCUMENT_KINDS),
+})
+
+/**
+ * One folder under the plans directory (§21.3): a feature. Its plan,
+ * architecture, sessions and runs are the other lists' rows with the same id
+ * or under the same folder, which the page joins; this row is what only the
+ * folder knows.
+ */
+export const FeatureSummarySchema = z.strictObject({
+  /** The folder's name, which is also its workflow's id. */
+  id: z.string(),
+  /** The spec's first `#` heading, else the plan's, else the architecture's. */
+  title: z.string().nullable(),
+  /** Repo-relative, forward slashes. */
+  path: z.string(),
+  documents: z.array(FeatureDocumentSchema),
+  /** The newest modification time of a file at the top of the folder, epoch ms. */
+  updatedAt: z.number().int().nullable(),
+})
+
+export const FeatureListResponseSchema = z.strictObject({
+  /** Repo-relative. */
+  plansDir: z.string(),
+  features: z.array(FeatureSummarySchema),
+})
+
+export const FeatureDocumentResponseSchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  path: z.string(),
+  kind: z.enum(FEATURE_DOCUMENT_KINDS),
+  text: z.string(),
+})
+
 /**
  * Everything the architecture page draws. The document is null when it does
  * not parse, and the issues then say why, by path: the page still opens, as
@@ -1503,6 +1559,9 @@ export type PlanViewResponse = z.infer<typeof PlanViewResponseSchema>
 export type PlanReviewResponse = z.infer<typeof PlanReviewResponseSchema>
 export type ArchitectureSummary = z.infer<typeof ArchitectureSummarySchema>
 export type ArchitectureListResponse = z.infer<typeof ArchitectureListResponseSchema>
+export type FeatureSummary = z.infer<typeof FeatureSummarySchema>
+export type FeatureListResponse = z.infer<typeof FeatureListResponseSchema>
+export type FeatureDocumentResponse = z.infer<typeof FeatureDocumentResponseSchema>
 export type ArchitectureViewResponse = z.infer<typeof ArchitectureViewResponseSchema>
 export type ArchitectureReviewResponse = z.infer<typeof ArchitectureReviewResponseSchema>
 export type PresenceResponse = z.infer<typeof PresenceSchema>

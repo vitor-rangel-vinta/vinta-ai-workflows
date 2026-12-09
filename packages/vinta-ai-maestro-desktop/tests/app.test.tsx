@@ -13,6 +13,19 @@ async function mount(bridge: Bridge = fakeBridge()) {
   return view
 }
 
+/** Clicks a project in the sidebar. */
+async function pick(name: string) {
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Projects' })).getByText(name))
+  await act(async () => {})
+}
+
+/** An open project's details: its page shows first, and its header goes to them. */
+async function details(name: string) {
+  await pick(name)
+  fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+  await act(async () => {})
+}
+
 describe('the app window', () => {
   it('lists what is waiting across projects, and a row goes to its route', async () => {
     const bridge = fakeBridge()
@@ -27,24 +40,25 @@ describe('the app window', () => {
     expect(show).toHaveBeenCalledWith('p0000000000000001', '#/runs/r1/nodes/p3')
   })
 
-  it('opens a closed project and shows its check', async () => {
+  it('opens a closed project and shows its check, then its page', async () => {
     const bridge = fakeBridge()
+    const show = vi.spyOn(bridge, 'showProject')
     await mount(bridge)
-    fireEvent.click(screen.getAllByText('billing-api')[0]!)
-    await act(async () => {})
+    await pick('billing-api')
 
     expect(screen.getByLabelText('Project check').textContent).toContain('a git repository')
     fireEvent.click(screen.getByRole('button', { name: 'Open' }))
     await act(async () => {})
-    expect(screen.getByRole('button', { name: 'Go to project' })).toBeTruthy()
+    expect(show).toHaveBeenCalledWith('p0000000000000002')
+    expect(screen.getByRole('heading', { name: 'billing-api' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Maestro' }).getAttribute('aria-selected')).toBe('true')
   })
 
   it('removes a project only after asking, and says nothing on disk changes', async () => {
     const bridge = fakeBridge()
     const remove = vi.spyOn(bridge, 'removeProject')
     await mount(bridge)
-    fireEvent.click(screen.getAllByText('billing-api')[0]!)
-    await act(async () => {})
+    await pick('billing-api')
 
     expect(screen.getByText(/Nothing in its folder changes/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Remove project' }))
@@ -84,7 +98,10 @@ describe('remote projects', () => {
     await act(async () => {})
 
     expect(add).toHaveBeenCalledWith('http://127.0.0.1:47123/?token=secret', 'devbox shop')
+    // Connected, so its page shows; its details list the address, never the token.
     expect(screen.getByRole('heading', { name: 'devbox shop' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    await act(async () => {})
     expect(screen.getByText('http://127.0.0.1:47123')).toBeTruthy()
     expect(document.body.textContent).not.toContain('secret')
     // Its check runs on its own machine.
@@ -105,23 +122,25 @@ describe('remote projects', () => {
     await bridge.closeProject(id)
     const connect = vi.spyOn(bridge, 'connectRemote')
     await mount(bridge)
-    fireEvent.click(screen.getAllByText('devbox')[0]!)
-    await act(async () => {})
+    await pick('devbox')
 
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull()
     paste('http://127.0.0.1:47200/?token=u')
     await act(async () => {})
     expect(connect).toHaveBeenCalledWith(id, 'http://127.0.0.1:47200/?token=u')
-    expect(screen.getByRole('button', { name: 'Go to project' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Maestro' })).toBeTruthy()
   })
 })
 
 describe('opening in a browser, and WSL projects', () => {
-  it('opens an open project in the browser through the app, never with a token in the window', async () => {
+  it('opens an open project in the browser from its details, never with a token in the window', async () => {
     const bridge = fakeBridge()
     const open = vi.spyOn(bridge, 'openInBrowser')
     await mount(bridge)
-    fireEvent.click(screen.getAllByText('storefront')[0]!)
+    await pick('storefront')
+    // The page's own header has no such button: the page already shows here.
+    expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Open in browser' }))
     await act(async () => {})
@@ -146,8 +165,7 @@ describe('opening in a browser, and WSL projects', () => {
     const bridge = fakeBridge()
     const close = vi.spyOn(bridge, 'closeProject')
     await mount(bridge)
-    fireEvent.click(screen.getAllByText('ledger')[0]!)
-    await act(async () => {})
+    await details('ledger')
     fireEvent.click(screen.getByRole('button', { name: 'Close project' }))
     await act(async () => {})
     expect(screen.getByText(/1 run is still going/)).toBeTruthy()
@@ -167,11 +185,129 @@ describe('opening in a browser, and WSL projects', () => {
     const bridge = fakeBridge()
     const close = vi.spyOn(bridge, 'closeProject')
     await mount(bridge)
-    fireEvent.click(screen.getAllByText('storefront')[0]!)
-    await act(async () => {})
+    await details('storefront')
     fireEvent.click(screen.getByRole('button', { name: 'Close project' }))
     await act(async () => {})
     expect(close).toHaveBeenCalledWith('p0000000000000001')
+  })
+})
+
+describe('one window', () => {
+  it("shows an open project's page beside the project list, and switches projects from it", async () => {
+    const bridge = fakeBridge()
+    const show = vi.spyOn(bridge, 'showProject')
+    const hide = vi.spyOn(bridge, 'hidePages')
+    await mount(bridge)
+    await pick('storefront')
+
+    expect(show).toHaveBeenCalledWith('p0000000000000001')
+    expect(screen.getByRole('heading', { name: 'storefront' })).toBeTruthy()
+    const sidebar = screen.getByRole('navigation', { name: 'Projects' })
+    expect(within(sidebar).getByText('storefront').closest('button')?.getAttribute('aria-current')).toBe('page')
+
+    await pick('ledger')
+    expect(show).toHaveBeenCalledWith('p0000000000000003')
+    expect(screen.getByRole('heading', { name: 'ledger' })).toBeTruthy()
+
+    // A closed project's details are this webview's own, so the page in front goes.
+    await pick('billing-api')
+    expect(hide).toHaveBeenCalled()
+    expect(screen.getByLabelText('Project check')).toBeTruthy()
+
+    fireEvent.click(within(sidebar).getByText('Settings'))
+    await act(async () => {})
+    expect(screen.queryByRole('tab', { name: 'Maestro' })).toBeNull()
+  })
+
+  it("leaves a project's page for Settings, and Settings stays", async () => {
+    const bridge = fakeBridge()
+    await mount(bridge)
+    await pick('storefront')
+    expect(screen.getByRole('tab', { name: 'Maestro' })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Projects' })).getByText('Settings'))
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Close project' })).toBeNull()
+  })
+
+  it('tells Rust where the page goes', async () => {
+    const bridge = fakeBridge()
+    const insets = vi.spyOn(bridge, 'setPageInsets')
+    await mount(bridge)
+    await pick('storefront')
+    expect(insets).toHaveBeenCalled()
+    const [measured] = insets.mock.calls.at(-1)!
+    expect(Object.keys(measured).sort()).toEqual(['bottom', 'left', 'right', 'top', 'viewportHeight', 'viewportWidth'])
+  })
+
+  it("switches between a project's page and its prototype, and closes the prototype", async () => {
+    const bridge = fakeBridge()
+    const prototype = vi.spyOn(bridge, 'showPrototype')
+    await mount(bridge)
+    await pick('storefront')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Prototype' }))
+    await act(async () => {})
+    expect(prototype).toHaveBeenCalledWith('p0000000000000001')
+    expect(screen.getByRole('tab', { name: 'Prototype' }).getAttribute('aria-selected')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close the prototype' }))
+    await act(async () => {})
+    expect(screen.queryByRole('tab', { name: 'Prototype' })).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Maestro' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it("leaves a closed project's page for its details", async () => {
+    const bridge = fakeBridge()
+    await mount(bridge)
+    await pick('storefront')
+    await act(() => bridge.closeProject('p0000000000000001'))
+    expect(screen.queryByRole('tab', { name: 'Maestro' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy()
+  })
+})
+
+describe('the sidebar and notifications', () => {
+  it('collapses to a rail with the V that still switches projects, and remembers it', async () => {
+    localStorage.clear()
+    const bridge = fakeBridge()
+    const show = vi.spyOn(bridge, 'showProject')
+    await mount(bridge)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the sidebar' }))
+    await act(async () => {})
+    const rail = screen.getByRole('navigation', { name: 'Projects' })
+    expect(rail.getAttribute('data-sidebar')).toBe('collapsed')
+    expect(within(rail).queryByText('AI Maestro')).toBeNull()
+    expect(within(rail).getByRole('img', { name: 'Vinta' })).toBeTruthy()
+    fireEvent.click(within(rail).getByRole('button', { name: /^storefront/ }))
+    await act(async () => {})
+    expect(show).toHaveBeenCalledWith('p0000000000000001')
+
+    cleanup()
+    await mount(fakeBridge())
+    expect(screen.getByRole('navigation', { name: 'Projects' }).getAttribute('data-sidebar')).toBe('collapsed')
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the sidebar' }))
+    await act(async () => {})
+    expect(screen.getByRole('navigation', { name: 'Projects' }).getAttribute('data-sidebar')).toBe('open')
+    localStorage.clear()
+  })
+
+  it('turns notifications off and on for every project from Settings', async () => {
+    const bridge = fakeBridge()
+    const set = vi.spyOn(bridge, 'setNotifications')
+    await mount(bridge)
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Projects' })).getByText('Settings'))
+    await act(async () => {})
+    expect(screen.getByText('Notifications are on')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    await act(async () => {})
+    expect(set).toHaveBeenLastCalledWith(false)
+    expect(screen.getByText('Notifications are off')).toBeTruthy()
+    expect((screen.getByLabelText('What a notification says') as HTMLSelectElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Enable notifications' }))
+    await act(async () => {})
+    expect(set).toHaveBeenLastCalledWith(true)
   })
 })
 

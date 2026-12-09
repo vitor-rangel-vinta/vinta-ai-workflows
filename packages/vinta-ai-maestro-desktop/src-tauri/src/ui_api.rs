@@ -4,7 +4,7 @@
 //!   browser gets a ticket that works once, never the token.
 //! - `GET /api/runs`: how many runs are live, for the warning before closing a WSL project.
 //! - `GET /api/authoring` and `GET /api/authoring/<id>/prototype`: the prototype servers the
-//!   `ui` runs (SPEC §22.3), so a link to one opens in a prototype window, not the browser.
+//!   `ui` runs (SPEC §22.3), so a link to one opens in the app's prototype webview, not the browser.
 
 use std::time::Duration;
 

@@ -144,10 +144,15 @@ describe('the in-window half', () => {
     )
     const veil = document.getElementById('veil')
     Object.assign(document, { elementFromPoint: () => veil })
+    const scrolled: unknown[] = []
+    const button = document.getElementById('b') as HTMLButtonElement
+    button.scrollIntoView = (options) => scrolled.push(options)
     const $ = agent()
     expect(await $.click([{ css: '#b' }])).toEqual({
       wait: '<button#b>Go is covered by <div#veil>Loading',
     })
+    // A sticky bar over an on-screen target: it is scrolled to the middle first.
+    expect(scrolled).toEqual([{ block: 'center', inline: 'center' }])
     expect(await $.click([{ css: '#off' }])).toEqual({ wait: '<button#off>Off is disabled' })
     expect(await $.click([{ css: '#none' }])).toEqual({ wait: 'nothing matches yet' })
   })

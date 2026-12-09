@@ -109,7 +109,7 @@ export const RUN_USAGE = `usage: vinta-ai-maestro run <workflow.json> [options]
                  is done, or was stopped (cancelled), cannot be resumed; run
                  the plan again instead.
                  A resume reuses the run's own --permission, --system-one,
-                 --on-failure, --retries, --retry-after, --no-coordinator,
+                 --on-failure, --retries, --retry-after, --decide-after, --no-coordinator,
                  --host and --harness-profile (kept in runs/<id>/policy.json);
                  a flag given here overrides the stored one.
   --foreground   Host the run in this process and wait for it to end, exiting
@@ -127,12 +127,14 @@ export const RUN_USAGE = `usage: vinta-ai-maestro run <workflow.json> [options]
                  How far the run coordinator reaches. \`standard\` (the
                  default): it changes how the run executes — harnesses,
                  models, crew, fix budgets — answers what a --retry-after
-                 timer could, and holds and moves phases. \`full\` also
-                 answers any question you are not holding, steps a pipeline
-                 by hand, stops the run, and changes what the plan builds:
-                 dependency edges, new phases, briefs, a deferred phase's
-                 condition. A check is never weakened under either.
-  --on-failure, --retries, --retry-after, --agent-answer-after,
+                 timer could and every agent question about the code, holds
+                 and moves phases, and reshapes the plan to match what it
+                 decides: phases, dependency edges, briefs, touch lists.
+                 \`full\` also answers any question you are not holding,
+                 steps a pipeline by hand, stops the run, and changes a
+                 deferred phase's condition. A check is never weakened under
+                 either.
+  --on-failure, --retries, --retry-after, --decide-after, --agent-answer-after,
   --permission, --system-one,
   --no-coordinator, --harness-profile, --log-level, --log-stderr, --log-detail
                  As for \`vinta-ai-maestro ui --help\`, which documents each.`
@@ -208,6 +210,7 @@ export async function runCommand(
         'on-failure': { type: 'string' },
         retries: { type: 'string' },
         'retry-after': { type: 'string' },
+        'decide-after': { type: 'string' },
         'agent-answer-after': { type: 'string' },
         resume: { type: 'string' },
         foreground: { type: 'boolean' },
@@ -583,6 +586,7 @@ async function hostRun(request: RunRequest & { readonly runId: string | undefine
       ...(policy.onFailure === undefined ? {} : { onFailure: policy.onFailure }),
       ...(policy.retries === undefined ? {} : { retries: policy.retries }),
       ...(policy.retryAfterMs === undefined ? {} : { retryAfterMs: policy.retryAfterMs }),
+      ...(policy.decideAfterMs === undefined ? {} : { decideAfterMs: policy.decideAfterMs }),
       ...(policy.coordinatorAuthority === undefined ? {} : { coordinatorAuthority: policy.coordinatorAuthority }),
       ...(deps.executor === undefined ? {} : { executor: deps.executor }),
       ...(deps.adapters === undefined ? {} : { adapters: deps.adapters }),

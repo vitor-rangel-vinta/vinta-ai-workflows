@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "round": 2,
+  "interview": "boot-20261208-0b4e8a",
+  "answers": [
+    {
+      "decision_id": "B1",
+      "status": "answered",
+      "text": "Nothing to add: a small app one person runs on their own machine, with no remote and no CI yet."
+    },
+    {
+      "decision_id": "C1",
+      "status": "answered",
+      "values": [
+        "none"
+      ]
+    },
+    {
+      "decision_id": "C1L",
+      "status": "answered",
+      "values": [
+        "none"
+      ]
+    },
+    {
+      "decision_id": "C2",
+      "status": "answered",
+      "values": [
+        "vitest"
+      ]
+    },
+    {
+      "decision_id": "C3",
+      "status": "answered",
+      "values": [
+        "other"
+      ]
+    },
+    {
+      "decision_id": "C4",
+      "status": "answered",
+      "values": [
+        "agents-create"
+      ]
+    },
+    {
+      "decision_id": "C5",
+      "status": "answered",
+      "values": [
+        "allowed"
+      ]
+    },
+    {
+      "decision_id": "C6",
+      "status": "answered",
+      "values": [
+        "docker"
+      ]
+    },
+    {
+      "decision_id": "C8",
+      "status": "answered",
+      "values": [
+        "stacked-branches"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:05:26.287Z"
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": "boot-20261208-0b4e8a",
+  "answers": [
+    {
+      "decision_id": "A2",
+      "status": "answered",
+      "values": [
+        "all"
+      ]
+    },
+    {
+      "decision_id": "A3",
+      "status": "answered",
+      "values": [
+        "claude"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:04:11.231Z"
+}

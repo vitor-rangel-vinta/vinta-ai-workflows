@@ -293,10 +293,21 @@ export function inWindow(cursor: () => void, pointMs = 550) {
       return `${describe(element)} is read-only`
     return element
   }
-  /** Scrolls `element` into view if it is not, and answers its centre once it holds still. */
+  /**
+   * Scrolls `element` to the middle if it is out of view or under something,
+   * and answers its centre once it holds still. "Under something" is a sticky
+   * bar: the interview's footer once sat on the last option of a long list.
+   */
   const centre = async (element: Element): Promise<{ x: number; y: number } | string> => {
     const box = element.getBoundingClientRect()
-    if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth)
+    const hit = at(box.left + box.width / 2, box.top + box.height / 2)
+    if (
+      box.top < 0 ||
+      box.left < 0 ||
+      box.bottom > innerHeight ||
+      box.right > innerWidth ||
+      (hit !== null && hit !== element && !element.contains(hit))
+    )
       element.scrollIntoView({ block: 'center', inline: 'center' })
     const before = element.getBoundingClientRect()
     await frame()

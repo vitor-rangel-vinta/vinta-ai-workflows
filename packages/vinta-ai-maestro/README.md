@@ -193,13 +193,22 @@ the run, not by its prompt:
 - it may never weaken a check — drop a gate or chore, rewrite a gate command,
   edit a judge gate, change `hooks`, lower `wave_gates` — whatever authority
   it has;
-- it answers the questions `--retry-after` could answer and its own holds,
-  never one you are holding;
-- it may pause the run; it may not stop it, change *what* the plan builds,
-  answer a deferred start or a plan's human gate, or `node step` a pipeline —
-  unless you started the run with **`--coordinator-authority full`**, which
-  lets it do those (phases, dependency edges, briefs, touch lists and
-  deferrals; never a pipeline, chores or the base branch).
+- it answers the questions `--retry-after` could answer, its own holds, and
+  every agent question about the code, even one the spec leaves open; never
+  one you are holding;
+- it leaves to you an agent question whose answer acts outside the
+  repository (production, real data, an account, credentials, money) or that
+  the spec names somebody to decide. If you have not answered one of the
+  second kind after **`--decide-after`** (30 minutes by default; `off` waits
+  for you), it decides it. The UI's **Start run** sets this per run;
+- it may reshape the plan to match a decision it takes: phases, dependency
+  edges, a phase's brief, name and touch list. Never a pipeline, chores, the
+  base branch or the plan documents. Everything it decides is listed on the
+  plan's pull request, which you review before it merges;
+- it may pause the run; it may not stop it, change a deferred phase's
+  condition, answer a deferred start or a plan's human gate, or `node step` a
+  pipeline — unless you started the run with
+  **`--coordinator-authority full`**, which lets it do those.
 
 ### A run is a background job
 
@@ -1015,7 +1024,7 @@ Until every piece is there, a finished spec shows only **Generate plan**. In a p
 - the frame: viewport, width × height, zoom;
 - the viewer's **Problems** list.
 
-What is on stage shows as dashed chips, and **×** leaves one out. **Add** keeps the current references in the message while you pick something else, such as a second screen to compare. Type `@` to point at a screen, an element with an anchor on this screen, or a comment. **⌘/Ctrl + Enter** sends. The agent edits the prototype in place, and the viewer reloads it. Its replies link back into the prototype: a link like `[the confirm button](prototype:?screen=review&component=confirm-booking&viewport=mobile)` shows that screen, picks that component and switches the viewport. A link to something the prototype does not have is struck through. The session's page on maestro shows the same conversation, and its links open the running viewer.
+What is on stage shows as dashed chips, and **×** leaves one out. **Add** keeps the current references in the message while you pick something else, such as a second screen to compare. Type `@` to point at a screen, an element with an anchor on this screen, or a comment. **⌘/Ctrl + Enter** sends. The agent edits the prototype in place, and the viewer reloads it. Its replies link back into the prototype: a link like `[the confirm button](prototype:?screen=review&component=confirm-booking&viewport=mobile)` shows that screen, picks that component and switches the viewport. A link to something the prototype does not have is struck through. While the agent works on a message, the conversation ends in what it has said and done so far, and the panel follows it unless you scrolled up to read. The session's page on maestro shows the same conversation, and its links open the running viewer.
 
 The tab holds a token scoped to that one session's `/prototype` routes, and the daemon allows cross-origin requests from that prototype server only. Opened from a `prototype-lab dev` you started yourself, the tab says there is no session and does nothing else. A tab from another maestro release than the daemon you run is refused with `protocol_mismatch`, and the tab tells you to update `vinta-ai-maestro`.
 

@@ -929,6 +929,75 @@ export class Integrator {
     }
   }
 
+  /** How many fix rounds one merge, or one red built tree, gets before a person is asked. */
+  get maxFixRounds(): number {
+    return this.#maxFixRounds
+  }
+
+  /**
+   * One fix round on `branch`, checked out in the integration worktree, whose
+   * merges are all committed and whose gates are red: a wave that merged with
+   * no conflict and failed a gate in full. True when the round moved the
+   * branch, so the gates are worth running again.
+   *
+   * A clean merge never reached a fixer, so a red wave gate went straight to
+   * the operator: one observed wave had a phase's test assert a whole page held
+   * no `sort` field while its sibling added one, each green alone, and the run
+   * stopped on a one-line fix.
+   *
+   * The fixer edits on top of the branch and the round is committed as one
+   * commit after it. A round that fails or is stopped leaves no edit behind;
+   * one that moved off the branch is put back where it was and counts as
+   * changing nothing.
+   */
+  async fixBuilt(request: {
+    readonly branch: string
+    readonly nodes: readonly string[]
+    readonly forNode: string
+    readonly red: RedGate
+    readonly round: number
+  }): Promise<boolean> {
+    const { branch, nodes, forNode, red, round } = request
+    const cwd = this.#options.integrationPath
+    const before = (await git(cwd, ['rev-parse', 'HEAD'])).trim()
+    this.#options.onStep?.(forNode, { step: 'fix_round', state: 'started', round, incoming: forNode })
+    try {
+      await this.#fixer.fix({
+        cwd,
+        into: branch,
+        incoming: branch,
+        nodeId: forNode,
+        forNode,
+        nodes,
+        paths: [],
+        promptRefs: nodes.map((id) => this.#node(id).prompt_ref),
+        round,
+        redGate: red,
+        built: true,
+      })
+      this.#options.onStep?.(forNode, { step: 'fix_round', state: 'finished', round })
+    } catch (error) {
+      this.#options.onStep?.(forNode, { step: 'fix_round', state: 'finished', round, outcome: 'failed' })
+      await gitOk(cwd, ['reset', '--hard', 'HEAD'])
+      throw error
+    }
+    const head = (await gitLines(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => []))[0]
+    if (head !== branch || !(await gitOk(cwd, ['merge-base', '--is-ancestor', before, 'HEAD']))) {
+      await gitOk(cwd, ['checkout', '--force', branch])
+      await gitOk(cwd, ['reset', '--hard', before])
+      return false
+    }
+    await git(cwd, ['add', '-u'])
+    if (await this.#staged(cwd)) {
+      // Identifiers only (§11): the branch, the gate and the round.
+      await this.#commitResolution(cwd, forNode, forNode, branch, branch, [
+        '-m',
+        `Fix ${branch} gate ${red.gateId ?? '(unnamed)'} (round ${round})`,
+      ])
+    }
+    return (await git(cwd, ['rev-parse', 'HEAD'])).trim() !== before
+  }
+
   /**
    * Merges `incoming` — a branch that is no phase's: the plan branch after
    * `base_branch` was brought into it, or the wave below (`sync-base`) — into

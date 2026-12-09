@@ -1,5 +1,5 @@
-/** Settings: what notifications say, and the tools the login shell gave the app. */
-import { Check, Minus } from 'lucide-react'
+/** Settings: whether the app notifies and what a notification says, and the tools the login shell gave the app. */
+import { BellOff, BellRing, Check, Minus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from 'vinta-design-system/ui/button'
 import { Card } from 'vinta-design-system/ui/card'
@@ -14,12 +14,42 @@ const RUNTIME: Record<string, string> = {
   workspace: "This workspace's maestro source (development build)",
 }
 
-export function Settings({ info, bridge, onDetail }: { info: AppInfo; bridge: Bridge; onDetail: (detail: NotificationDetail) => void }) {
+export function Settings({
+  info,
+  bridge,
+  onDetail,
+  onNotifications,
+}: {
+  info: AppInfo
+  bridge: Bridge
+  onDetail: (detail: NotificationDetail) => void
+  onNotifications: (on: boolean) => void
+}) {
   return (
     <Page title="Settings">
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium">Notifications</h2>
         <Card className="gap-0 divide-y overflow-hidden py-0 shadow-none">
+          <div className="flex items-center gap-4 px-4 py-3" data-setting="notifications">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-sm font-medium">{info.notifications ? 'Notifications are on' : 'Notifications are off'}</span>
+              <span className="text-sm text-muted-foreground">
+                For every project: a question waiting, a failed gate, a finished run. "Waiting on you" and the tray count keep
+                counting either way.
+              </span>
+            </div>
+            {info.notifications ? (
+              <Button variant="outline" size="sm" data-action="disable-notifications" onClick={() => onNotifications(false)}>
+                <BellOff />
+                Turn off
+              </Button>
+            ) : (
+              <Button size="sm" data-action="enable-notifications" onClick={() => onNotifications(true)}>
+                <BellRing />
+                Enable notifications
+              </Button>
+            )}
+          </div>
           <div className="flex items-center gap-4 px-4 py-3">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <label htmlFor="notification-detail" className="text-sm font-medium">
@@ -32,6 +62,7 @@ export function Settings({ info, bridge, onDetail }: { info: AppInfo; bridge: Br
             <NativeSelect
               id="notification-detail"
               defaultValue={info.notificationDetail}
+              disabled={!info.notifications}
               onChange={(event) => onDetail(event.target.value as NotificationDetail)}
             >
               <NativeSelectOption value="full">Project, kind and ids</NativeSelectOption>

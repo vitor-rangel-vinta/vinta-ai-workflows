@@ -36,6 +36,7 @@ import {
   type Notifier,
   type RunEffectExecutor,
 } from '../src/executor/index.ts'
+import { declaredOrder } from '../src/executor/executor.ts'
 import { GateCache, laneTreeHash } from '../src/gates/cache.ts'
 import type {
   AgentSession,
@@ -50,6 +51,7 @@ import { DEFAULT_SCRIPT, MockAdapter, type MockScript } from '../src/harness/moc
 import { REPORT_STATUS_MARKER, VERDICT_MARKER } from '../src/prompts/index.ts'
 import { openJournal, type Journal } from '../src/journal/journal.ts'
 import type { EffectInvocation, EffectOutcome } from '../src/pipeline/effects.ts'
+import type { ConflictRequest } from '../src/integration/fixer.ts'
 import { Integrator } from '../src/integration/integrator.ts'
 import { recordDependencies, refreshDependencies } from '../src/lanes/deps.ts'
 import { ResourcePools } from '../src/resources/pools.ts'
@@ -230,8 +232,8 @@ function setup(
     readonly onIntegrationWait?: (nodeId: string, state: 'queued' | 'granted' | 'paused', holder: string | null) => void
     /** The operator's classifier (§17). */
     readonly systemOne?: SystemOne
-    /** What resolves a merge conflict. Absent, the fixer does nothing. */
-    readonly fix?: (cwd: string) => Promise<void>
+    /** What resolves a merge conflict, or fixes a red built tree. Absent, the fixer does nothing. */
+    readonly fix?: (cwd: string, request: ConflictRequest) => Promise<void>
     /** `RunExecutorOptions.refreshDependencies`. */
     readonly refreshDependencies?: (place: ExecutorLane, nodeId: string) => Promise<void>
   } = {},
@@ -281,7 +283,7 @@ function setup(
   const integrator = new Integrator({
     plan: workflow,
     integrationPath: integ,
-    fixer: { fix: async (request) => await options.fix?.(request.cwd) },
+    fixer: { fix: async (request) => await options.fix?.(request.cwd, request) },
     // Never a real `gh`, and never a real remote.
     ghPath: join(root, 'no-such-gh'),
   })
@@ -1491,6 +1493,64 @@ describe('the git verbs', () => {
   })
 
   /**
+   * The lane ran the phase's gates in declaration order, so a suite may read
+   * what an earlier gate left in the tree. One observed plan's tests loaded
+   * the server `build` wrote; with `test` alone as the payback, the wave's
+   * fresh integration worktree had no build and the wave failed.
+   */
+  describe('the payback keeps the lane’s gate order', () => {
+    const ordered = (counter: string, gatesOf: Record<string, string[]>) => (): Workflow =>
+      WorkflowSchema.parse({
+        ...twoPeers(),
+        // The payback alone: `final` would add every gate on this, the last wave.
+        defaults: { ...twoPeers().defaults, wave_gates: 'off' },
+        gates: {
+          build: { cmd: renderGate({ append: { path: counter, line: 'build' } }) },
+          unit: {
+            cmd: renderGate({ append: { path: counter, line: 'unit' } }),
+            scoped_cmd: 'echo {changed_files}',
+          },
+          lint: { cmd: renderGate({ append: { path: counter, line: 'lint' } }) },
+        },
+        nodes: twoPeers().nodes.map((node) => ({ ...node, gates: gatesOf[node.id] ?? [] })),
+      })
+
+    const ranOnWave = async (gatesOf: Record<string, string[]>): Promise<string[]> => {
+      const counter = join(mkdtempSync(join(tmpdir(), 'vinta-ai-maestro-wave-order-')), 'ran')
+      cleanups.push(() => rmSync(dirname(counter), { recursive: true, force: true }))
+      const rig = setup(ordered(counter, gatesOf))
+      await work(rig, 'p1', 0)
+      await work(rig, 'p2', 1)
+      await rig.invoke('p1', 'git_merge')
+      await rig.invoke('p2', 'git_merge')
+      return readFileSync(counter, 'utf8').trim().split(/\r?\n/)
+    }
+
+    it('runs the gates a phase declares before a narrowed one, and none after it', async () => {
+      const gates = ['build', 'unit', 'lint']
+      expect(await ranOnWave({ p1: gates, p2: gates })).toEqual(['build', 'unit'])
+    })
+
+    it('keeps one phase’s order when its sibling declares the narrowed gate alone', async () => {
+      expect(await ranOnWave({ p1: ['unit'], p2: ['build', 'unit'] })).toEqual(['build', 'unit'])
+    })
+  })
+
+  describe('declaredOrder', () => {
+    it('puts each gate after every gate a list declares before it', () => {
+      expect(declaredOrder([['unit'], ['build', 'unit'], ['typecheck', 'build']])).toEqual([
+        'typecheck',
+        'build',
+        'unit',
+      ])
+    })
+
+    it('places gates the lists disagree on after the rest, in first-seen order', () => {
+      expect(declaredOrder([['a', 'b'], ['b', 'a'], ['c']])).toEqual(['c', 'a', 'b'])
+    })
+  })
+
+  /**
    * Scoped until the review approves, full after: `verify` asks for each
    * gate's whole `cmd`, so a PR never ships a suite only a scoped run saw.
    * The two forms are cached apart — a scoped pass is never served as a full.
@@ -1776,6 +1836,84 @@ describe('the git verbs', () => {
     await work(rig, 'p2', 1)
     await expect(rig.invoke('p2', 'git_merge')).rejects.toThrow(/wave 2 merged, but gate "unit" failed/)
     expect(builtWaves(rig)).toEqual([1])
+  })
+
+  /**
+   * A clean merge never reached a fixer, so a red wave gate went straight to a
+   * person: one observed wave had a phase's test assert a whole page held no
+   * `sort` field while its sibling added one, each green alone.
+   */
+  describe('a fixer for a red wave gate on a clean merge', () => {
+    const needsFix = (): Workflow =>
+      WorkflowSchema.parse({
+        ...twoNodes(),
+        defaults: { ...twoNodes().defaults, gate_scope: 'full', wave_gates: 'final' },
+        gates: { unit: { cmd: renderGate({ requireFile: 'fixed.txt' }) } },
+        nodes: twoNodes().nodes.map((node) => ({ ...node, gates: ['unit'] })),
+      })
+
+    it('fixes it on top of the wave branch, gates again, and builds the wave', async () => {
+      const requests: ConflictRequest[] = []
+      const rig = setup(needsFix, {
+        fix: async (cwd, request) => {
+          requests.push(request)
+          writeFileSync(join(cwd, 'fixed.txt'), 'fixed\n')
+          g(cwd, 'add', 'fixed.txt')
+        },
+      })
+      await work(rig, 'p1', 0)
+      await rig.invoke('p1', 'git_merge')
+      await work(rig, 'p2', 1)
+      await rig.invoke('p2', 'git_merge')
+
+      expect(builtWaves(rig)).toEqual([1, 2])
+      const wave2 = waveBranch(rig.workflow, 2)
+      expect(requests).toHaveLength(1)
+      expect(requests[0]).toMatchObject({ built: true, into: wave2, nodes: ['p2'], paths: [], round: 1 })
+      expect(requests[0]?.redGate).toMatchObject({ gateId: 'unit', exitCode: 1 })
+      // The fix is a commit of its own on the wave branch, so the plan PR carries it.
+      expect(g(rig.repo, 'show', `${wave2}:fixed.txt`)).toBe('fixed')
+      expect(g(rig.repo, 'log', '-1', '--format=%s', wave2)).toBe(`Fix ${wave2} gate unit (round 1)`)
+      const built = rig.journal.events(RUN_ID).filter((event) => event.type === 'wave_built')
+      expect(built.at(-1)?.payload).toMatchObject({ wave: 2, fix_rounds: 1 })
+      const results = rig.journal.events(RUN_ID).filter((event) => event.type === 'wave_gate_result')
+      expect(results.map((row) => (row.payload as { exit_code: number }).exit_code)).toEqual([1, 0])
+    })
+
+    it('stops after a round that changes nothing, and says how many rounds it spent', async () => {
+      let rounds = 0
+      const rig = setup(needsFix, {
+        fix: async () => {
+          rounds += 1
+        },
+      })
+      await work(rig, 'p1', 0)
+      await rig.invoke('p1', 'git_merge')
+      await work(rig, 'p2', 1)
+      await expect(rig.invoke('p2', 'git_merge')).rejects.toThrow(
+        /wave 2 merged, but gate "unit" failed on the merged tree \(exit 1\) after 1 fix round —/,
+      )
+      expect(rounds).toBe(1)
+      expect(builtWaves(rig)).toEqual([1])
+    })
+
+    it('leaves nothing of a round that moved off the branch', async () => {
+      const rig = setup(needsFix, {
+        fix: async (cwd) => {
+          g(cwd, 'checkout', '-b', 'elsewhere')
+          writeFileSync(join(cwd, 'fixed.txt'), 'fixed\n')
+          g(cwd, 'add', 'fixed.txt')
+          g(cwd, 'commit', '-m', 'off the branch')
+        },
+      })
+      await work(rig, 'p1', 0)
+      await rig.invoke('p1', 'git_merge')
+      await work(rig, 'p2', 1)
+      const wave2 = waveBranch(rig.workflow, 2)
+      await expect(rig.invoke('p2', 'git_merge')).rejects.toThrow(/after 1 fix round/)
+      expect(g(rig.integ, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(wave2)
+      expect(existsSync(join(rig.integ, 'fixed.txt'))).toBe(false)
+    })
   })
 
   it('stops a wave’s gates at the first red one, as a phase’s do', async () => {

@@ -3,14 +3,21 @@
 //! The Rust side is deliberately thin: it supervises one `vinta-ai-maestro ui`
 //! per open project, keeps the project list, reads each project's attention
 //! stream, and owns the tray and the notifications. Everything a person does
-//! inside a project happens in the page that project's `ui` serves, opened in a
-//! window of its own.
+//! inside a project happens in the page that project's `ui` serves, shown in the
+//! app's one window beside the project list.
+//!
+//! **One window, several webviews.** The window's `main` webview is the app's
+//! own page: the project sidebar, and the main area. A project's page and its
+//! prototype viewer are webviews of their own (`project-<id>`, `prototype-<id>`)
+//! placed over the main area, one shown at a time ([`Pages`]); the main
+//! webview's sidebar stays beside whichever is in front.
 //!
 //! **Where the tokens are.** A `ui`'s operator token and attention token live in
 //! this process's memory only (a remote project's too: it is pasted again after
-//! a restart, never written). The operator token reaches the project's window
+//! a restart, never written). The operator token reaches the project's webview
 //! through an initialization script that runs only on that `ui`'s origin; the
-//! app's own window never sees either. Project windows are granted no IPC.
+//! `main` webview never sees either. Only `main` is granted IPC
+//! (capabilities/default.json names the webview, not the window).
 
 mod attention;
 #[cfg(feature = "e2e")]
@@ -35,7 +42,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::webview::WebviewBuilder;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, Url, WebviewUrl, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -44,6 +52,8 @@ use supervisor::{Handshake, RunningUi, StartError};
 
 const TITLE: &str = "Vinta AI Maestro";
 const TRAY_ID: &str = "main";
+/// The app's window, and its own webview in it: the only one granted IPC.
+const MAIN: &str = "main";
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +93,57 @@ pub struct Shared {
     env: Mutex<Option<env::ResolvedEnv>>,
     live: Mutex<HashMap<String, Live>>,
     resource_dir: Option<PathBuf>,
+    pages: Mutex<Pages>,
+}
+
+/// Where the page webviews go, and which one is in front.
+struct Pages {
+    /// The label of the page webview shown over the main area, if one is.
+    front: Option<String>,
+    /// The main area's margins from the window's edges, in logical pixels, as the `main`
+    /// webview measured them. Kept as margins so a resize places the page without asking it.
+    insets: Insets,
+}
+
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Insets {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+/// What the `main` webview measures: the main area's margins in its own viewport, and that
+/// viewport's size.
+#[derive(serde::Deserialize, Clone, Copy, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Measured {
+    #[serde(flatten)]
+    insets: Insets,
+    viewport_width: f64,
+    viewport_height: f64,
+}
+
+/// The margins in the window's own coordinates, where the webviews are placed. On macOS the
+/// window's content runs under the title bar and the `main` webview's viewport starts below it,
+/// so the strip the viewport lacks is added to the top (and left, though none is seen there).
+/// Elsewhere it is 0. Capped, so a report made mid-resize cannot push the page far off.
+fn window_insets(measured: Measured, window: (f64, f64)) -> Insets {
+    let hidden = |window: f64, viewport: f64| (window - viewport).clamp(0.0, 64.0);
+    let Measured { insets, viewport_width, viewport_height } = measured;
+    Insets {
+        left: insets.left + hidden(window.0, viewport_width),
+        top: insets.top + hidden(window.1, viewport_height),
+        right: insets.right,
+        bottom: insets.bottom,
+    }
+}
+
+impl Default for Pages {
+    fn default() -> Pages {
+        // The sidebar's width and the page header's height, until the `main` webview reports them.
+        Pages { front: None, insets: Insets { left: 240.0, top: 44.0, right: 0.0, bottom: 0.0 }}
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -111,6 +172,8 @@ struct ProjectView {
     /// The maestro version its `ui` reported.
     version: Option<String>,
     waiting: usize,
+    /// Whether its prototype viewer is open, so the page header offers it.
+    prototype: bool,
 }
 
 #[derive(Serialize)]
@@ -138,13 +201,15 @@ struct AppInfo {
     runtime: Option<&'static str>,
     runtime_error: Option<String>,
     notification_detail: NotificationDetail,
+    /// Whether the app raises native notifications, for every project.
+    notifications: bool,
     /// Whether this build updates itself.
     updates: bool,
     /// Whether "Add WSL project" applies: Windows only.
     wsl: bool,
 }
 
-fn views(shared: &Shared) -> Vec<ProjectView> {
+fn views(app: &AppHandle, shared: &Shared) -> Vec<ProjectView> {
     let registry = lock(&shared.registry);
     let live = lock(&shared.live);
     registry
@@ -164,6 +229,7 @@ fn views(shared: &Shared) -> Vec<ProjectView> {
                     .and_then(|live| live.ui.as_ref().map(|ui| ui.handshake.version.clone()))
                     .filter(|version| !version.is_empty()),
                 waiting: state.map_or(0, |live| live.items.len()),
+                prototype: app.get_webview(&prototype_label(&project.id)).is_some(),
             }
         })
         .collect()
@@ -189,20 +255,26 @@ fn changed(app: &AppHandle) {
 fn app_info(state: tauri::State<'_, Arc<Shared>>) -> AppInfo {
     let env = lock(&state.env).clone();
     let runtime = env.as_ref().map(|env| runtime::locate(state.resource_dir.as_deref(), env));
+    // One guard: a second `lock` in the same expression would wait on the first for ever.
+    let (notification_detail, notifications) = {
+        let registry = lock(&state.registry);
+        (registry.notification_detail(), registry.notifications())
+    };
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         env: env.as_ref().map(|env| EnvInfo { source: env.source.clone(), error: env.error.clone(), tools: env.tools() }),
         runtime: runtime.as_ref().and_then(|found| found.as_ref().ok().map(|runtime| runtime.source)),
         runtime_error: runtime.and_then(|found| found.err()),
-        notification_detail: lock(&state.registry).notification_detail(),
+        notification_detail,
+        notifications,
         updates: cfg!(feature = "updater"),
         wsl: cfg!(windows),
     }
 }
 
 #[tauri::command]
-fn list_projects(state: tauri::State<'_, Arc<Shared>>) -> Vec<ProjectView> {
-    views(&state)
+fn list_projects(app: AppHandle, state: tauri::State<'_, Arc<Shared>>) -> Vec<ProjectView> {
+    views(&app, &state)
 }
 
 #[tauri::command]
@@ -229,7 +301,8 @@ fn open_project(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, id: String
         let entry = live.entry(id.clone()).or_default();
         if matches!(entry.state, ProjectState::Starting | ProjectState::Ready) {
             drop(live);
-            return show(&app, &state, &id, None);
+            requested(&app, &id);
+            return Ok(());
         }
         if matches!(project.kind, ProjectKind::Remote { .. }) {
             return Err("paste the address maestro's ui printed: the app keeps a remote project's token only while it runs".into());
@@ -291,7 +364,7 @@ fn connected(app: &AppHandle, shared: &Arc<Shared>, id: &str, url: String, token
     let (watcher_app, watcher_shared, watcher_id) = (app.clone(), Arc::clone(shared), id.to_string());
     std::thread::spawn(move || watch_attention(watcher_app, watcher_shared, watcher_id, url, token, stop));
     changed(app);
-    let _ = show(app, shared, id, None);
+    requested(app, id);
 }
 
 /// Adds a WSL project picked from the distro list, by the path inside the distro. Windows only.
@@ -377,9 +450,71 @@ fn close_project(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, id: Strin
     Ok(())
 }
 
+/// Shows an open project's page over the main area. Async: building a webview from a sync
+/// command, which runs on the main thread, deadlocks on Windows.
 #[tauri::command]
-fn show_project(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, id: String, route: Option<String>) -> Result<(), String> {
-    show(&app, &state, &id, route)
+async fn show_project(app: AppHandle, id: String, route: Option<String>) -> Result<(), String> {
+    let shared = Arc::clone(app.state::<Arc<Shared>>().inner());
+    show(&app, &shared, &id, route)
+}
+
+/// Shows the project's open prototype viewer over the main area.
+#[tauri::command]
+fn show_prototype_page(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, id: String) -> Result<(), String> {
+    let label = prototype_label(&id);
+    if app.get_webview(&label).is_none() {
+        return Err("the prototype is not open".into());
+    }
+    bring_to_front(&app, &state, Some(label));
+    Ok(())
+}
+
+/// Closes the project's prototype viewer, and shows its page if the viewer was in front.
+#[tauri::command]
+async fn close_prototype_page(app: AppHandle, id: String) -> Result<(), String> {
+    let shared = Arc::clone(app.state::<Arc<Shared>>().inner());
+    let label = prototype_label(&id);
+    let was_front = lock(&shared.pages).front.as_deref() == Some(label.as_str());
+    if let Some(webview) = app.get_webview(&label) {
+        webview.close().map_err(|error| error.to_string())?;
+    }
+    if was_front {
+        show(&app, &shared, &id, None)?;
+    }
+    changed(&app);
+    Ok(())
+}
+
+/// Puts the `main` webview's own content back in front: Waiting on you, a project's details, Settings.
+#[tauri::command]
+fn hide_pages(app: AppHandle, state: tauri::State<'_, Arc<Shared>>) {
+    bring_to_front(&app, &state, None);
+}
+
+/// Which page is in front, as `{id, page}`, or null when the `main` webview's own content is.
+#[tauri::command]
+fn front_page(state: tauri::State<'_, Arc<Shared>>) -> Option<FrontPage> {
+    let front = lock(&state.pages).front.clone();
+    front.as_deref().and_then(FrontPage::of)
+}
+
+/// The main area's margins, which the `main` webview measures whenever its layout changes.
+#[tauri::command]
+fn set_page_insets(app: AppHandle, state: tauri::State<'_, Arc<Shared>>, insets: Measured) {
+    let Measured { insets: inner, viewport_width, viewport_height } = insets;
+    let valid = [inner.left, inner.top, inner.right, inner.bottom, viewport_width, viewport_height]
+        .iter()
+        .all(|value| value.is_finite() && *value >= 0.0);
+    let Some(window) = main_window_size(&app).filter(|_| valid) else { return };
+    let insets = window_insets(insets, window);
+    let front = {
+        let mut pages = lock(&state.pages);
+        pages.insets = insets;
+        pages.front.clone()
+    };
+    if let Some(label) = front {
+        place(&app, &state, &label);
+    }
 }
 
 #[tauri::command]
@@ -399,6 +534,13 @@ fn waiting(state: tauri::State<'_, Arc<Shared>>) -> Vec<ProjectWaiting> {
 #[tauri::command]
 fn set_notification_detail(state: tauri::State<'_, Arc<Shared>>, detail: NotificationDetail) -> Result<(), String> {
     lock(&state.registry).set_notification_detail(detail)
+}
+
+/// Native notifications on or off, for every project at once. The attention streams are read
+/// either way: "Waiting on you" and the tray count do not depend on it.
+#[tauri::command]
+fn set_notifications(state: tauri::State<'_, Arc<Shared>>, on: bool) -> Result<(), String> {
+    lock(&state.registry).set_notifications(on)
 }
 
 /// `doctor --project --json`, run with the bundled runtime in the project's folder. Reads, never writes.
@@ -522,7 +664,7 @@ fn start(app: AppHandle, shared: Arc<Shared>, project: ProjectEntry) {
                 std::thread::spawn(move || watch_attention(app, shared, id, url, token, stop));
             }
             changed(&app);
-            let _ = show(&app, &shared, &id, None);
+            requested(&app, &id);
         }
         Err(message) => {
             let mut live = lock(&shared.live);
@@ -550,15 +692,25 @@ fn close(app: &AppHandle, shared: &Shared, id: &str) {
             entry.ui.take()
         })
     };
-    for label in [window_label(id), prototype_label(id)] {
-        if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.close();
-        }
-    }
+    close_pages(app, shared, id);
     write_notifier_record(shared);
     update_tray(app, shared);
     if let Some(handle) = handle {
         std::thread::spawn(move || stop_ui(handle));
+    }
+}
+
+/// Closes a project's page and prototype webviews, so its details show in their place.
+fn close_pages(app: &AppHandle, shared: &Shared, id: &str) {
+    let mut was_front = false;
+    for label in [window_label(id), prototype_label(id)] {
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.close();
+        }
+        was_front |= lock(&shared.pages).front.as_deref() == Some(label.as_str());
+    }
+    if was_front {
+        bring_to_front(app, shared, None);
     }
 }
 
@@ -578,10 +730,10 @@ fn stop_ui(mut handle: UiHandle) {
 fn watch_children(app: AppHandle, shared: Arc<Shared>) {
     loop {
         std::thread::sleep(Duration::from_secs(2));
-        let mut stopped = false;
+        let mut stopped = Vec::new();
         {
             let mut live = lock(&shared.live);
-            for entry in live.values_mut() {
+            for (id, entry) in live.iter_mut() {
                 let exited = entry
                     .ui
                     .as_mut()
@@ -595,11 +747,15 @@ fn watch_children(app: AppHandle, shared: Arc<Shared>) {
                     }
                     entry.state = ProjectState::Failed;
                     entry.items.clear();
-                    stopped = true;
+                    stopped.push(id.clone());
                 }
             }
         }
-        if stopped {
+        // Its page would only say the connection failed; its details say why.
+        for id in &stopped {
+            close_pages(&app, &shared, id);
+        }
+        if !stopped.is_empty() {
             write_notifier_record(&shared);
             update_tray(&app, &shared);
             changed(&app);
@@ -638,7 +794,7 @@ fn watch_attention(app: AppHandle, shared: Arc<Shared>, id: String, url: String,
                 _ => None,
             }
         };
-        if let Some((items, open)) = announce {
+        if let Some((items, open)) = announce.filter(|_| lock(&shared.registry).notifications()) {
             let name = lock(&shared.registry).get(&id).map(|project| project.name.clone()).unwrap_or_default();
             let minimal = lock(&shared.registry).notification_detail() == NotificationDetail::Minimal;
             for item in items {
@@ -666,30 +822,149 @@ fn update_tray(app: &AppHandle, shared: &Shared) {
 }
 
 // ---------------------------------------------------------------------------
-// Project windows
+// Pages: project and prototype webviews over the main area
 // ---------------------------------------------------------------------------
 
 fn window_label(id: &str) -> String {
     format!("project-{id}")
 }
 
+fn prototype_label(id: &str) -> String {
+    format!("prototype-{id}")
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FrontPage {
+    id: String,
+    /// `project` or `prototype`.
+    page: &'static str,
+}
+
+impl FrontPage {
+    fn of(label: &str) -> Option<FrontPage> {
+        if let Some(id) = label.strip_prefix("project-") {
+            return Some(FrontPage { id: id.to_string(), page: "project" });
+        }
+        label.strip_prefix("prototype-").map(|id| FrontPage { id: id.to_string(), page: "prototype" })
+    }
+}
+
+/// Where a page webview goes: the window's inner size less the main area's margins.
+fn page_rect(window: (f64, f64), insets: Insets) -> (LogicalPosition<f64>, LogicalSize<f64>) {
+    let width = (window.0 - insets.left - insets.right).max(1.0);
+    let height = (window.1 - insets.top - insets.bottom).max(1.0);
+    (LogicalPosition::new(insets.left, insets.top), LogicalSize::new(width, height))
+}
+
+fn main_window_size(app: &AppHandle) -> Option<(f64, f64)> {
+    let window = app.get_window(MAIN)?;
+    let scale = window.scale_factor().ok()?;
+    let size = window.inner_size().ok()?.to_logical::<f64>(scale);
+    Some((size.width, size.height))
+}
+
+/// Sizes the `main` webview to the whole window. Its auto-resize does not hold once the window
+/// has child webviews (Tauri's `unstable` multi-webview), so the app does it on every resize.
+fn fill_main(app: &AppHandle) {
+    let (Some(webview), Some((width, height))) = (app.get_webview(MAIN), main_window_size(app)) else { return };
+    let _ = webview.set_position(LogicalPosition::new(0.0, 0.0));
+    let _ = webview.set_size(LogicalSize::new(width, height));
+}
+
+/// Places a page webview over the main area, as the `main` webview last measured it.
+fn place(app: &AppHandle, shared: &Shared, label: &str) {
+    let (Some(webview), Some(size)) = (app.get_webview(label), main_window_size(app)) else { return };
+    let (position, size) = page_rect(size, lock(&shared.pages).insets);
+    let _ = webview.set_position(position);
+    let _ = webview.set_size(size);
+}
+
+/// Shows `label` over the main area and hides every other page, or hides them all for `None`,
+/// then tells the `main` webview, which mirrors it in the sidebar and the page header.
+fn bring_to_front(app: &AppHandle, shared: &Shared, label: Option<String>) {
+    let label = label.filter(|label| app.get_webview(label).is_some());
+    lock(&shared.pages).front = label.clone();
+    if let Some(window) = app.get_window(MAIN) {
+        for webview in window.webviews() {
+            if webview.label() != MAIN && Some(webview.label()) != label.as_deref() {
+                let _ = webview.hide();
+            }
+        }
+    }
+    let title = match label.as_deref().and_then(FrontPage::of) {
+        Some(front) => {
+            let name = lock(&shared.registry).get(&front.id).map(|project| project.name.clone()).unwrap_or_default();
+            if front.page == "prototype" { format!("{name} prototype — {TITLE}") } else { format!("{name} — {TITLE}") }
+        }
+        None => TITLE.to_string(),
+    };
+    if let Some(window) = app.get_window(MAIN) {
+        let _ = window.set_title(&title);
+    }
+    match &label {
+        Some(label) => {
+            place(app, shared, label);
+            if let Some(webview) = app.get_webview(label) {
+                let _ = webview.show();
+                let _ = webview.set_focus();
+            }
+        }
+        None => {
+            if let Some(webview) = app.get_webview(MAIN) {
+                let _ = webview.set_focus();
+            }
+        }
+    }
+    let _ = app.emit_to(MAIN, "page-changed", ());
+}
+
+/// The label of the page in front, if one is. For the e2e driver.
+#[cfg(feature = "e2e")]
+pub(crate) fn front_label(app: &AppHandle) -> Option<String> {
+    app.try_state::<Arc<Shared>>().and_then(|shared| lock(&shared.pages).front.clone())
+}
+
+/// Shows a page by its label, or the `main` webview's own content for `None`. For the e2e driver.
+#[cfg(feature = "e2e")]
+pub(crate) fn show_page(app: &AppHandle, label: Option<String>) {
+    if let Some(shared) = app.try_state::<Arc<Shared>>() {
+        bring_to_front(app, &shared, label);
+    }
+}
+
+/// A project just opened: the `main` webview decides whether to show its page, since the
+/// person may have moved on to another project while it started.
+fn requested(app: &AppHandle, id: &str) {
+    let _ = app.emit_to(MAIN, "page-requested", id);
+}
+
+/// Builds a page webview in the app's window, hidden until [`bring_to_front`] shows it.
+fn add_page(app: &AppHandle, shared: &Shared, builder: WebviewBuilder<tauri::Wry>) -> Result<(), String> {
+    let window = app.get_window(MAIN).ok_or("the app's window is gone")?;
+    let size = main_window_size(app).ok_or("the app's window has no size")?;
+    let (position, size) = page_rect(size, lock(&shared.pages).insets);
+    let webview = window.add_child(builder, position, size).map_err(|error| error.to_string())?;
+    let _ = webview.hide();
+    Ok(())
+}
+
 fn show(app: &AppHandle, shared: &Shared, id: &str, route: Option<String>) -> Result<(), String> {
     let route = route.filter(|route| attention::safe_route(route));
     let label = window_label(id);
-    if let Some(window) = app.get_webview_window(&label) {
+    if let Some(webview) = app.get_webview(&label) {
         if let Some(route) = &route {
             let js = format!("window.location.hash = {};", serde_json::to_string(route).map_err(|e| e.to_string())?);
-            let _ = window.eval(&js);
+            let _ = webview.eval(&js);
         }
-        let _ = window.unminimize();
-        return window.set_focus().map_err(|error| error.to_string());
+        bring_to_front(app, shared, Some(label));
+        return Ok(());
     }
 
-    let (url, token, name) = {
+    let (url, token) = {
         let live = lock(&shared.live);
         let ui = live.get(id).and_then(|entry| entry.ui.as_ref()).ok_or("the project is not open")?;
-        let name = lock(&shared.registry).get(id).map(|project| project.name.clone()).unwrap_or_default();
-        (ui.handshake.url.clone(), ui.handshake.token.clone(), name)
+        (ui.handshake.url.clone(), ui.handshake.token.clone())
     };
     let origin = Url::parse(&url).map_err(|_| "maestro reported an unreadable address")?;
     let expected = origin.origin().ascii_serialization();
@@ -698,7 +973,7 @@ fn show(app: &AppHandle, shared: &Shared, id: &str, route: Option<String>) -> Re
         .map_err(|_| "unreadable route")?;
 
     // Defines the token for the `ui`'s own origin and nothing else: a page this
-    // window is somehow navigated to never sees it.
+    // webview is somehow navigated to never sees it.
     let script = format!(
         "(function () {{ if (window.location.origin !== {origin}) return; \
          Object.defineProperty(window, '__VINTA_AI_MAESTRO__', {{ value: Object.freeze({{ token: {token} }}), \
@@ -706,18 +981,15 @@ fn show(app: &AppHandle, shared: &Shared, id: &str, route: Option<String>) -> Re
         origin = serde_json::to_string(&expected).map_err(|e| e.to_string())?,
         token = serde_json::to_string(&token).map_err(|e| e.to_string())?,
     );
-    let link = Link { app: app.clone(), id: id.to_string(), name: name.clone(), ui_url: url, token };
+    let link = Link { app: app.clone(), id: id.to_string(), ui_url: url, token };
     let new_window = link.clone();
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(target))
-        .title(format!("{name} — {TITLE}"))
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(760.0, 480.0)
+    let builder = WebviewBuilder::new(&label, WebviewUrl::External(target))
         .initialization_script(&script)
         .on_navigation(move |url| {
             if url.origin().ascii_serialization() == expected || url.scheme() == "about" {
                 return true;
             }
-            // A link out of the page never loads in a window holding the token.
+            // A link out of the page never loads in a webview holding the token.
             link.follow(url.clone());
             false
         })
@@ -725,23 +997,19 @@ fn show(app: &AppHandle, shared: &Shared, id: &str, route: Option<String>) -> Re
         .on_new_window(move |url, _| {
             new_window.follow(url);
             tauri::webview::NewWindowResponse::Deny
-        })
-        .build()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        });
+    add_page(app, shared, builder)?;
+    bring_to_front(app, shared, Some(label));
+    changed(app);
+    Ok(())
 }
 
-fn prototype_label(id: &str) -> String {
-    format!("prototype-{id}")
-}
-
-/// Where a link out of a project window goes: a prototype window when it is one of the project's
-/// prototype servers, the person's browser otherwise.
+/// Where a link out of a project page goes: the project's prototype viewer when it is one of
+/// the project's prototype servers, the person's browser otherwise.
 #[derive(Clone)]
 struct Link {
     app: AppHandle,
     id: String,
-    name: String,
     ui_url: String,
     token: String,
 }
@@ -756,29 +1024,27 @@ impl Link {
         std::thread::spawn(move || {
             let origin = url.origin().ascii_serialization();
             let prototype = ui_api::prototype_origins(&link.ui_url, &link.token).is_ok_and(|origins| origins.contains(&origin));
-            if !prototype || show_prototype(&link.app, &link.id, &link.name, url.clone()).is_err() {
+            if !prototype || show_prototype(&link.app, &link.id, url.clone()).is_err() {
                 let _ = link.app.opener().open_url(url.as_str(), None::<&str>);
             }
         });
     }
 }
 
-/// A prototype in an app window (SPEC §22.4's viewer, with its Maestro tab). The window is
+/// A prototype in the app's window (SPEC §22.4's viewer, with its Maestro tab). The webview is
 /// granted nothing and gets no token: the tab's comes from the prototype server itself. Links
 /// out of it open in the person's browser.
-fn show_prototype(app: &AppHandle, id: &str, name: &str, url: Url) -> Result<(), String> {
+fn show_prototype(app: &AppHandle, id: &str, url: Url) -> Result<(), String> {
+    let shared = Arc::clone(app.state::<Arc<Shared>>().inner());
     let label = prototype_label(id);
-    if let Some(window) = app.get_webview_window(&label) {
-        window.navigate(url).map_err(|error| error.to_string())?;
-        let _ = window.unminimize();
-        return window.set_focus().map_err(|error| error.to_string());
+    if let Some(webview) = app.get_webview(&label) {
+        webview.navigate(url).map_err(|error| error.to_string())?;
+        bring_to_front(app, &shared, Some(label));
+        return Ok(());
     }
     let origin = url.origin().ascii_serialization();
     let opener = app.clone();
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(format!("{name} prototype — {TITLE}"))
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(760.0, 480.0)
+    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .on_navigation(move |url| {
             if url.origin().ascii_serialization() == origin || url.scheme() == "about" {
                 return true;
@@ -788,10 +1054,11 @@ fn show_prototype(app: &AppHandle, id: &str, name: &str, url: Url) -> Result<(),
             }
             false
         })
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .build()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    add_page(app, &shared, builder)?;
+    bring_to_front(app, &shared, Some(label));
+    changed(app);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -865,6 +1132,7 @@ pub fn run() {
                 env: Mutex::new(None),
                 live: Mutex::new(HashMap::new()),
                 resource_dir: app.path().resource_dir().ok(),
+                pages: Mutex::new(Pages::default()),
             });
             app.manage(Arc::clone(&shared));
             #[cfg(feature = "e2e")]
@@ -886,6 +1154,7 @@ pub fn run() {
             }
             #[cfg(feature = "updater")]
             updater::watch(app.handle().clone());
+            fill_main(app.handle());
 
             let open = MenuItem::with_id(app, "open", "Open Maestro", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Maestro", true, None::<&str>)?;
@@ -896,7 +1165,7 @@ pub fn run() {
             }
             tray.on_menu_event(|app, event| match event.id.as_ref() {
                 "open" => {
-                    if let Some(window) = app.get_webview_window("main") {
+                    if let Some(window) = app.get_window(MAIN) {
                         let _ = window.show();
                         let _ = window.set_focus();
                     }
@@ -908,12 +1177,28 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the app's window keeps it in the tray: runs and notifications go on.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+            if window.label() != MAIN {
+                return;
+            }
+            match event {
+                // Closing the app's window keeps it in the tray: runs and notifications go on.
+                WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+                // The `main` webview fills the window by itself; the page in front keeps the
+                // main area's margins.
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                    let app = window.app_handle();
+                    fill_main(app);
+                    if let Some(shared) = app.try_state::<Arc<Shared>>() {
+                        let front = lock(&shared.pages).front.clone();
+                        if let Some(label) = front {
+                            place(app, &shared, &label);
+                        }
+                    }
+                }
+                _ => {}
             }
         });
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -930,8 +1215,14 @@ pub fn run() {
         close_warning,
         close_project,
         show_project,
+        show_prototype_page,
+        close_prototype_page,
+        hide_pages,
+        front_page,
+        set_page_insets,
         waiting,
         set_notification_detail,
+        set_notifications,
         check_project,
         check_update,
         install_update,
@@ -946,4 +1237,43 @@ pub fn run() {
             shutdown(app);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_fills_the_main_area() {
+        let insets = Insets { left: 240.0, top: 44.0, right: 0.0, bottom: 0.0 };
+        let (position, size) = page_rect((1100.0, 720.0), insets);
+        assert_eq!((position.x, position.y), (240.0, 44.0));
+        assert_eq!((size.width, size.height), (860.0, 676.0));
+    }
+
+    #[test]
+    fn a_page_never_gets_an_empty_rectangle() {
+        let insets = Insets { left: 900.0, top: 900.0, right: 0.0, bottom: 0.0 };
+        let (_, size) = page_rect((800.0, 600.0), insets);
+        assert_eq!((size.width, size.height), (1.0, 1.0));
+    }
+
+    #[test]
+    fn adds_the_strip_under_the_title_bar_to_the_top() {
+        let measured = Measured {
+            insets: Insets { left: 240.0, top: 44.0, right: 0.0, bottom: 0.0 },
+            viewport_width: 1280.0,
+            viewport_height: 768.0,
+        };
+        assert_eq!(window_insets(measured, (1280.0, 800.0)), Insets { left: 240.0, top: 76.0, right: 0.0, bottom: 0.0 });
+        // A viewport the window's size, as on Windows and Linux, adds nothing.
+        assert_eq!(window_insets(measured, (1280.0, 768.0)).top, 44.0);
+    }
+
+    #[test]
+    fn reads_which_page_a_label_is() {
+        assert_eq!(FrontPage::of("project-p1"), Some(FrontPage { id: "p1".into(), page: "project" }));
+        assert_eq!(FrontPage::of("prototype-p1"), Some(FrontPage { id: "p1".into(), page: "prototype" }));
+        assert_eq!(FrontPage::of(MAIN), None);
+    }
 }

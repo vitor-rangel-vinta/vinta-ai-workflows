@@ -92,6 +92,20 @@ export function toRetryAfterMs(raw: string | undefined, io: Io, flag = '--retry-
 }
 
 /**
+ * `--decide-after`: how long an agent's question waits for a person before the
+ * run coordinator is woken to decide it. `off` (or 0) never wakes it, which is
+ * `null`; absent is the default (`DEFAULT_DECIDE_AFTER_MS`). `undefined` from
+ * a bad value is reported, as `toRetryAfterMs`'s is.
+ */
+export function toDecideAfterMs(raw: string | undefined, io: Io): number | null | undefined | false {
+  if (raw === undefined) return undefined
+  if (raw.trim() === 'off') return null
+  const ms = toRetryAfterMs(raw, io, '--decide-after')
+  if (ms === null) return false
+  return ms ?? null
+}
+
+/**
  * Every setting a run takes that is not *which* run. Parsed once, here, and
  * shared with `ui`, which starts runs with the settings it was given.
  */
@@ -103,6 +117,10 @@ export interface RunPolicy {
   readonly retries?: number
   readonly retryAfter?: string
   readonly retryAfterMs?: number
+  /** `--decide-after` as given, for the job and the stored policy. */
+  readonly decideAfter?: string
+  /** Its milliseconds; `null` is `off`. Absent is the default. */
+  readonly decideAfterMs?: number | null
   readonly intervene: boolean
   /** `--harness-profile`, resolved from the operator's profiles file. */
   readonly harnessProfiles: readonly HarnessProfile[]
@@ -125,6 +143,7 @@ export interface PolicyValues {
   readonly retries?: string | undefined
   readonly 'retry-after'?: string | undefined
   readonly 'agent-answer-after'?: string | undefined
+  readonly 'decide-after'?: string | undefined
   readonly 'no-intervene'?: boolean | undefined
   readonly 'no-coordinator'?: boolean | undefined
   readonly 'harness-profile'?: readonly string[] | undefined
@@ -170,6 +189,9 @@ export function toRunPolicy(values: PolicyValues, io: Io): RunPolicy | null {
     )
   }
 
+  const decideAfterMs = toDecideAfterMs(values['decide-after'], io)
+  if (decideAfterMs === false) return null
+
   // Rejected rather than defaulted, like `--permission`: a typo that became
   // `standard` would look like it worked until the coordinator was refused.
   const authority = values['coordinator-authority']
@@ -204,6 +226,8 @@ export function toRunPolicy(values: PolicyValues, io: Io): RunPolicy | null {
     ...(retries === undefined ? {} : { retries }),
     ...(values['retry-after'] === undefined ? {} : { retryAfter: values['retry-after'] }),
     ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+    ...(values['decide-after'] === undefined ? {} : { decideAfter: values['decide-after'] }),
+    ...(decideAfterMs === undefined ? {} : { decideAfterMs }),
     // `--no-intervene` is the flag's name from before the monitor became the
     // coordinator, and still works.
     intervene: values['no-intervene'] !== true && values['no-coordinator'] !== true,
@@ -241,6 +265,7 @@ const StoredPolicySchema = z.object({
   'retry-after': z.string().optional(),
   /** Retired: read so a policy saved before it was still loads, and never written. */
   'agent-answer-after': z.string().optional(),
+  'decide-after': z.string().optional(),
   'coordinator-authority': z.string().optional(),
   'no-coordinator': z.boolean().optional(),
   host: z.string().optional(),
@@ -260,6 +285,7 @@ export function writeStoredPolicy(repoPath: string, runId: string, policy: RunPo
     ...(policy.onFailure === undefined ? {} : { 'on-failure': policy.onFailure }),
     ...(policy.retries === undefined ? {} : { retries: String(policy.retries) }),
     ...(policy.retryAfter === undefined ? {} : { 'retry-after': policy.retryAfter }),
+    ...(policy.decideAfter === undefined ? {} : { 'decide-after': policy.decideAfter }),
     ...(policy.coordinatorAuthority === undefined ? {} : { 'coordinator-authority': policy.coordinatorAuthority }),
     ...(policy.intervene ? {} : { 'no-coordinator': true }),
     ...(bind.host === undefined ? {} : { host: bind.host }),
@@ -335,6 +361,7 @@ export function jobArgs(
   if (policy.onFailure !== undefined) args.push('--on-failure', policy.onFailure)
   if (policy.retries !== undefined) args.push('--retries', String(policy.retries))
   if (policy.retryAfter !== undefined) args.push('--retry-after', policy.retryAfter)
+  if (policy.decideAfter !== undefined) args.push('--decide-after', policy.decideAfter)
   if (!policy.intervene) args.push('--no-coordinator')
   for (const profile of policy.harnessProfiles) args.push('--harness-profile', profile.name)
   if (policy.coordinatorAuthority !== undefined) args.push('--coordinator-authority', policy.coordinatorAuthority)

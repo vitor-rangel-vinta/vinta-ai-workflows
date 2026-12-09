@@ -131,6 +131,7 @@ import {
   type WorkflowResponse,
 } from './schemas.ts'
 import { registerArchitectureRoutes } from './architectures.ts'
+import { registerFeatureRoutes } from './features.ts'
 import { registerPlanRoutes } from './plans.ts'
 import type { AuthoringHost } from '../authoring/host.ts'
 import { prototypeCors, prototypeTokenMayReach, registerAuthoringRoutes } from './authoring.ts'
@@ -571,10 +572,11 @@ export function createApi(options: ApiOptions): Hono {
       return fail(c, 409, 'run_active')
     }
 
+    const decideAfter = body.value.decide_after === undefined ? {} : { decideAfter: body.value.decide_after }
     const request =
       body.value.resume === undefined
-        ? ({ kind: 'workflow', workflowId: body.value.workflow as string } as const)
-        : ({ kind: 'resume', runId: body.value.resume } as const)
+        ? ({ kind: 'workflow', workflowId: body.value.workflow as string, ...decideAfter } as const)
+        : ({ kind: 'resume', runId: body.value.resume, ...decideAfter } as const)
 
     const outcome = await starter.start(request)
     if (!outcome.ok) {
@@ -2113,6 +2115,9 @@ export function createApi(options: ApiOptions): Hono {
     plansDir: store.dir,
     onSent: (architectureId) => options.authoring?.reviewSent(architectureId, 'architecture'),
   })
+
+  // §10: the Features page's folders, from the same plans directory.
+  registerFeatureRoutes(app, { repoDir, plansDir: store.dir })
 
   // §18.6: the project's `.vinta-ai-workflows.yaml`, the operator's alone.
   registerSettingsRoutes(app, { repoDir, isOperator: (c) => actorOf(c) === 'operator' })

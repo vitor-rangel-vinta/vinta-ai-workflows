@@ -58,6 +58,11 @@ export interface ConflictRequest {
    * one coming in, and it is the phase the operator is watching.
    */
   readonly forNode?: string
+  /**
+   * `into` is built — every merge committed, no conflict — and only its gates
+   * are red (`Integrator.fixBuilt`). The fix goes on top of the branch.
+   */
+  readonly built?: true
 }
 
 /**

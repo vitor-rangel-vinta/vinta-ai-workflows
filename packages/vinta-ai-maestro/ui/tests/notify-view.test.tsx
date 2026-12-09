@@ -250,3 +250,18 @@ test('the top bar says nothing once the browser has answered', async () => {
   await watching()
   expect(view?.container.querySelector('[data-notifications] > [data-op="enable-browser"]')).toBeNull()
 })
+
+test('inside Maestro Desktop neither the opt-in nor the reminders show: the app owns notifications', async () => {
+  installNotifications('default', 'granted')
+  ;(globalThis as { __VINTA_AI_MAESTRO__?: unknown }).__VINTA_AI_MAESTRO__ = { token: 'from-app' }
+  try {
+    await watching()
+    expect(view?.container.querySelector('[data-op="enable-browser"]')).toBeNull()
+    const sheet = await openInbox()
+    expect(sheet.querySelector('[data-op="enable-browser"]')).toBeNull()
+    expect(sheet.querySelector('[data-field="reminder"]')).toBeNull()
+    expect(sheet.querySelector('[data-channel="desktop"]')).not.toBeNull()
+  } finally {
+    delete (globalThis as { __VINTA_AI_MAESTRO__?: unknown }).__VINTA_AI_MAESTRO__
+  }
+})

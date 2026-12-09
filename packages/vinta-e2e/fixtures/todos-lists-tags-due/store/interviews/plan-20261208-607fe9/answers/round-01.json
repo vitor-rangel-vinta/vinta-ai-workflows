@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "round": 1,
+  "interview": "plan-20261208-607fe9",
+  "answers": [
+    {
+      "decision_id": "A1",
+      "status": "answered",
+      "values": [
+        "prototype"
+      ]
+    },
+    {
+      "decision_id": "A2",
+      "status": "answered",
+      "values": [
+        "short-plain"
+      ]
+    },
+    {
+      "decision_id": "A3",
+      "status": "answered",
+      "values": [
+        "server-local"
+      ]
+    },
+    {
+      "decision_id": "A4",
+      "status": "answered",
+      "values": [
+        "few-hundred"
+      ]
+    },
+    {
+      "decision_id": "A5",
+      "status": "answered",
+      "values": [],
+      "other": "If we build this, I stop missing due dates: nothing overdue goes unnoticed for more than a day. It did not work if I still keep the notes file."
+    },
+    {
+      "decision_id": "B1",
+      "status": "answered",
+      "values": [
+        "foundation-owns-shared"
+      ]
+    },
+    {
+      "decision_id": "B2",
+      "status": "answered",
+      "values": [
+        "typecheck-test-build"
+      ]
+    }
+  ],
+  "questions": [],
+  "submitted_at": "2026-12-08T14:32:14.641Z"
+}
