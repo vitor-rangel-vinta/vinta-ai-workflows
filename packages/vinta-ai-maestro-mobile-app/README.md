@@ -1,4 +1,4 @@
-# vinta-maestro-app
+# vinta-ai-maestro-mobile-app
 
 The maestro companion app for iOS, iPadOS and Android. It shows what needs you on a maestro daemon (agents' questions, failed phases, interview rounds, reviews), lets you answer from the phone, and follows runs and features. Private, not published.
 
@@ -10,7 +10,7 @@ It needs a development build. Expo Go can't load the native modules (mDNS discov
 
 ```bash
 pnpm install                 # from the repo root
-cd packages/vinta-maestro-app
+cd packages/vinta-ai-maestro-mobile-app
 pnpm ios                     # expo run:ios: generates ios/, builds, installs on a simulator
 pnpm android                 # expo run:android: needs an emulator with a complete system image
 pnpm start                   # Metro, for a build that's already installed

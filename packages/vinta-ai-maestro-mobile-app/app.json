@@ -1,33 +1,39 @@
 {
   "expo": {
     "name": "Maestro",
-    "slug": "vinta-maestro",
+    "slug": "vinta-ai-maestro",
     "scheme": "vinta-maestro",
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.vintasoftware.maestro",
+      "bundleIdentifier": "com.vintasoftware.ai-maestro",
       "supportsTablet": true,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Maestro looks for vinta-ai-maestro on your network so you can pair with it.",
-        "NSBonjourServices": ["_vinta-maestro._tcp"],
+        "NSBonjourServices": [
+          "_vinta-maestro._tcp"
+        ],
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true,
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.vintasoftware.maestro",
+      "package": "com.vintasoftware.aiMaestro",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": true
+      "predictiveBackGestureEnabled": true,
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -36,7 +42,9 @@
       [
         "expo-build-properties",
         {
-          "android": { "usesCleartextTraffic": true }
+          "android": {
+            "usesCleartextTraffic": true
+          }
         }
       ],
       [
@@ -52,6 +60,17 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f30ed1e9-9074-48a3-a714-71e37d891142"
+      }
+    },
+    "owner": "hugobessa"
   }
 }

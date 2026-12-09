@@ -29,7 +29,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   you don't trust, reach it over a tunnel that encrypts. `bonjour-service`
   and `uqr` are new runtime dependencies of `vinta-ai-maestro`. A companion
   app for iOS, iPadOS and Android is in the repo
-  (`packages/vinta-maestro-app`, not published); its Needs you inbox and
+  (`packages/vinta-ai-maestro-mobile-app`, not published); its Needs you inbox and
   notifications read `GET /api/attention`, and a notification shows what
   needs doing (the phase or feature, and the agent's question). The phone's
   own settings decide whether a locked screen shows that text.
